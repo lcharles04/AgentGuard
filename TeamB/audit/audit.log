@@ -1,0 +1,2 @@
+{"agent_id": "agent-001", "tool": "read_file", "action": "read", "resource": "report.txt", "timestamp": "2026-09-15T10:47:37.728278"}
+{"agent_id": "agent-001", "tool": "read_file", "action": "read", "resource": "report.txt", "timestamp": "2026-09-15T10:51:46.949173"}

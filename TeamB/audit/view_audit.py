@@ -1,6 +1,10 @@
 import json
+from pathlib import Path
 
-with open("audit/audit.log", "r") as file:
+LOG_FILE = Path(__file__).parent / "audit.log"
+
+
+with open(LOG_FILE, "r") as file:
     for line in file:
         entry = json.loads(line)
 

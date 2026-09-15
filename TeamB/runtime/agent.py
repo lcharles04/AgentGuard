@@ -1,9 +1,9 @@
 from google import genai
 import os
 
-from tools.mock_tools import read_file
-from audit.audit_log import log_action
-from authorization.api_client import request_authorization
+from TeamB.tools.mock_tools import read_file
+from TeamB.audit.audit_log import log_action
+from Shared.API.api_client import request_authorization
 
 
 client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
@@ -33,7 +33,6 @@ none
 
 
 def run_agent(task):
-
     tool_request = ask_gemini(task)
 
     if tool_request == "read_file":

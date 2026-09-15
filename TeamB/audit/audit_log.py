@@ -1,5 +1,8 @@
 from datetime import datetime
 import json
+from pathlib import Path
+
+LOG_FILE = Path(__file__).parent / "audit.log"
 
 
 def log_action(agent_id, tool, action, resource):
@@ -11,7 +14,7 @@ def log_action(agent_id, tool, action, resource):
         "timestamp": datetime.now().isoformat()
     }
 
-    with open("audit/audit.log", "a") as file:
+    with open(LOG_FILE, "a") as file:
         file.write(json.dumps(log_entry) + "\n")
 
     return log_entry
