@@ -1,9 +1,13 @@
 from fastapi import FastAPI
+from TeamA.app.routes.agents import router as agents_router
 
 app = FastAPI(
     title="AgentGuard Team A API",
     description="Identity, Policy, and Approval Service"
 )
+
+app.include_router(agents_router)
+
 
 @app.get("/health")
 def health_check():
