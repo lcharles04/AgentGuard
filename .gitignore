@@ -2,3 +2,4 @@
 __pycache__/
 audit/audit.log
 *.pyc
+.venv/
