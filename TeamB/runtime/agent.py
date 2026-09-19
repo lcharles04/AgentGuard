@@ -11,6 +11,10 @@ class RunResult:
     detail: str
 
 
+def _resource(params):
+    return str(params.get("path") or params.get("to") or "")
+
+
 class Agent:
     def __init__(self, agent_id, planner, authz: AuthzClient, tools, audit,
                  approval_handler: Optional[Callable[[AuthzRequest], bool]] = None):
@@ -33,6 +37,7 @@ class Agent:
         resp = self.authz.authorize(req)
         self.audit.append(agent_id=self.agent_id, event="authz_decision",
                           tool=call.tool, action=call.action,
+                          resource=_resource(call.params),
                           decision=resp.decision, reason=resp.reason)
 
         if resp.decision == REQUIRE_APPROVAL:
@@ -46,9 +51,11 @@ class Agent:
             result = self.tools.execute(call.tool, call.action, call.params)
         except Exception as e:  # noqa: BLE001
             self.audit.append(agent_id=self.agent_id, event="tool_error",
-                              tool=call.tool, action=call.action, error=str(e))
+                              tool=call.tool, action=call.action,
+                              resource=_resource(call.params), error=str(e))
             return RunResult("error", str(e))
 
         self.audit.append(agent_id=self.agent_id, event="tool_executed",
-                          tool=call.tool, action=call.action, result=result)
+                          tool=call.tool, action=call.action,
+                          resource=_resource(call.params), result=result)
         return RunResult("completed", result)
