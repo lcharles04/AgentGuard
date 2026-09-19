@@ -1,0 +1,54 @@
+"""Agent runtime: task in -> plan -> authorize -> execute -> audit."""
+from dataclasses import dataclass
+from typing import Callable, Optional
+
+from authz_client import ALLOW, DENY, REQUIRE_APPROVAL, AuthzClient, AuthzRequest
+
+
+@dataclass
+class RunResult:
+    status: str  # completed | denied | pending_approval | no_action | error
+    detail: str
+
+
+class Agent:
+    def __init__(self, agent_id, planner, authz: AuthzClient, tools, audit,
+                 approval_handler: Optional[Callable[[AuthzRequest], bool]] = None):
+        self.agent_id = agent_id
+        self.planner = planner
+        self.authz = authz
+        self.tools = tools
+        self.audit = audit
+        self.approval_handler = approval_handler
+
+    def run(self, task: str) -> RunResult:
+        self.audit.append(agent_id=self.agent_id, event="task_received", task=task)
+
+        call = self.planner.decide(task)
+        if call is None:
+            self.audit.append(agent_id=self.agent_id, event="no_action", task=task)
+            return RunResult("no_action", "planner chose no tool")
+
+        req = AuthzRequest(self.agent_id, call.tool, call.action, call.params)
+        resp = self.authz.authorize(req)
+        self.audit.append(agent_id=self.agent_id, event="authz_decision",
+                          tool=call.tool, action=call.action,
+                          decision=resp.decision, reason=resp.reason)
+
+        if resp.decision == REQUIRE_APPROVAL:
+            approved = self.approval_handler(req) if self.approval_handler else False
+            if not approved:
+                return RunResult("pending_approval", "blocked until approved")
+        elif resp.decision != ALLOW:
+            return RunResult("denied", resp.reason)
+
+        try:
+            result = self.tools.execute(call.tool, call.action, call.params)
+        except Exception as e:  # noqa: BLE001
+            self.audit.append(agent_id=self.agent_id, event="tool_error",
+                              tool=call.tool, action=call.action, error=str(e))
+            return RunResult("error", str(e))
+
+        self.audit.append(agent_id=self.agent_id, event="tool_executed",
+                          tool=call.tool, action=call.action, result=result)
+        return RunResult("completed", result)
