@@ -1,11 +1,13 @@
 from fastapi import FastAPI
 from TeamA.app.routes.agents import router as agents_router
+from TeamA.app.routes.permissions import router as permissions_router
 
 app = FastAPI(
     title="AgentGuard Team A API",
     description="Identity, Policy, and Approval Service"
 )
 
+app.include_router(permissions_router)
 app.include_router(agents_router)
 
 
