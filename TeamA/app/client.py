@@ -1,34 +1,33 @@
 import json
 from urllib.request import Request, urlopen
 
-def request_authorization(agent_id: str, action: str, resource: str, context: dict = None):
-    url = "http://127.0.0.1:8000/authorize"
-    payload = {
-        "agent_id": agent_id,
-        "action": action,
-        "resource": resource,
-        "context": context or {}
-    }
+def run_test():
+    base_url = "http://127.0.0.1:8000"
 
-    req = Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST"
-    )
+    # 1. Register a new agent
+    agent_payload = json.dumps({"name": "Agent 007", "description": "Test Agent"}).encode("utf-8")
+    req = Request(f"{base_url}/agents/", data=agent_payload, headers={"Content-Type": "application/json"}, method="POST")
+    
+    with urlopen(req) as resp:
+        agent = json.loads(resp.read().decode("utf-8"))
+        agent_id = agent["agent_id"]
+        print(f"1. Registered Agent: {agent_id}")
 
-    try:
-        with urlopen(req) as response:
-            return json.loads(response.read().decode("utf-8"))
-    except Exception as e:
-        return {"error": str(e)}
+    # 2. Assign permission to the agent
+    perm_payload = json.dumps({"agent_id": agent_id, "resource": "database", "action": "read"}).encode("utf-8")
+    req = Request(f"{base_url}/permissions/assign", data=perm_payload, headers={"Content-Type": "application/json"}, method="POST")
+    
+    with urlopen(req) as resp:
+        perm_res = json.loads(resp.read().decode("utf-8"))
+        print(f"2. Permission Assigned: {perm_res}")
+
+    # 3. Test Authorization Contract (US4)
+    auth_payload = json.dumps({"agent_id": agent_id, "resource": "database", "action": "read"}).encode("utf-8")
+    req = Request(f"{base_url}/authorize", data=auth_payload, headers={"Content-Type": "application/json"}, method="POST")
+    
+    with urlopen(req) as resp:
+        auth_res = json.loads(resp.read().decode("utf-8"))
+        print(f"3. Authorization Result: {auth_res}")
 
 if __name__ == "__main__":
-    # Example test call:
-    response = request_authorization(
-        agent_id="agent-12345678",
-        action="read",
-        resource="database",
-        context={"env": "production"}
-    )
-    print(response)
+    run_test()
