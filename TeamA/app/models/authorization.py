@@ -12,5 +12,4 @@ class AuthorizationResponse(BaseModel):
     agent_id: str
     permission: str
     reason: str
-
-risk_level: str  # "LOW", "MEDIUM", or "HIGH"
+    risk_level: str  # "LOW", "MEDIUM", or "HIGH"
