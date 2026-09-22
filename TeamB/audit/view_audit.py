@@ -12,5 +12,7 @@ with open(LOG_FILE, "r") as file:
         print("Tool:", entry["tool"])
         print("Action:", entry["action"])
         print("Resource:", entry["resource"])
+        print("Decision:", entry["decision"])
+        print("Reason:", entry["reason"])
         print("Timestamp:", entry["timestamp"])
         print("-" * 40)

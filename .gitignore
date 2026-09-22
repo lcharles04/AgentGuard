@@ -1,5 +1,10 @@
-.env
+# Local database
+*.db
+
+# Local audit logs
+*.log
+*.jsonl
+
+# Python cache
 __pycache__/
-audit/audit.log
 *.pyc
-.venv/
