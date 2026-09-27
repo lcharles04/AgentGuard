@@ -11,24 +11,34 @@ LOG_FILE = Path(__file__).parent / "audit.log"
 
 def log_action(
     agent_id,
-    tool,
-    action,
-    resource,
+    delegator="N/A",
+    tool="N/A",
+    action="N/A",
+    resource="N/A",
+    risk="N/A",
     decision="N/A",
     reason="",
-    result=""
+    approval="N/A",
+    result="",
+    authorization_timestamp="N/A",
+    execution_timestamp="N/A"
 ):
     timestamp = datetime.now().isoformat()
 
     log_entry = {
         "agent_id": agent_id,
+        "delegator": delegator,
         "tool": tool,
         "action": action,
         "resource": resource,
+        "risk": risk,
         "decision": decision,
         "reason": reason,
+        "approval": approval,
         "result": result,
-        "timestamp": timestamp
+        "timestamp": timestamp,
+        "authorization_timestamp": authorization_timestamp,
+        "execution_timestamp": execution_timestamp
     }
 
     # Save to SQLite database
@@ -37,17 +47,36 @@ def log_action(
 
     cursor.execute("""
         INSERT INTO audit_records
-        (agent_id, tool, action, resource, decision, reason, result, timestamp)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        (
+            agent_id,
+            delegator,
+            tool,
+            action,
+            resource,
+            risk,
+            decision,
+            reason,
+            approval,
+            result,
+            timestamp,
+            authorization_timestamp,
+            execution_timestamp
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         agent_id,
+        delegator,
         tool,
         action,
         resource,
+        risk,
         decision,
         reason,
+        approval,
         result,
-        timestamp
+        timestamp,
+        authorization_timestamp,
+        execution_timestamp
     ))
 
     connection.commit()

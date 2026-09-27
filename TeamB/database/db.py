@@ -35,15 +35,38 @@ def initialize_database():
         CREATE TABLE IF NOT EXISTS audit_records (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             agent_id TEXT,
+            delegator TEXT,
             tool TEXT,
             action TEXT,
             resource TEXT,
+            risk TEXT,
             decision TEXT,
             reason TEXT,
+            approval TEXT,
             result TEXT,
-            timestamp TEXT
+            timestamp TEXT,
+            authorization_timestamp TEXT,
+            execution_timestamp TEXT
         )
     """)
+
+    # Add new audit columns if they do not already exist
+    cursor.execute("PRAGMA table_info(audit_records)")
+    existing_columns = {column[1] for column in cursor.fetchall()}
+
+    new_columns = {
+        "delegator": "TEXT",
+        "risk": "TEXT",
+        "approval": "TEXT",
+        "authorization_timestamp": "TEXT",
+        "execution_timestamp": "TEXT"
+    }
+
+    for column, data_type in new_columns.items():
+        if column not in existing_columns:
+            cursor.execute(
+                f"ALTER TABLE audit_records ADD COLUMN {column} {data_type}"
+            )
 
     connection.commit()
     connection.close()
