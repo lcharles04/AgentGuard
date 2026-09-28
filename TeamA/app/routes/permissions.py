@@ -1,62 +1,105 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
+from sqlalchemy.orm import Session
 
+from TeamA.app.database import get_db
 from TeamA.app.models.permission import PermissionAssignment
-from TeamA.app.routes.agents import agents
+from TeamA.app.models.database_models import AgentDB, PermissionDB
 
 
 router = APIRouter(prefix="/permissions", tags=["Permissions"])
 
-agent_permissions = {}
-
 
 @router.post("/assign")
-def assign_permission(permission: PermissionAssignment):
-    if permission.agent_id not in agents:
+def assign_permission(
+    permission: PermissionAssignment,
+    db: Session = Depends(get_db)
+):
+    agent = db.query(AgentDB).filter(
+        AgentDB.agent_id == permission.agent_id
+    ).first()
+
+    if not agent:
         raise HTTPException(
             status_code=404,
             detail="Agent not found"
         )
 
-    permission_value = f"{permission.resource}:{permission.action}"
+    existing_permission = db.query(PermissionDB).filter(
+        PermissionDB.agent_id == permission.agent_id,
+        PermissionDB.resource == permission.resource,
+        PermissionDB.action == permission.action
+    ).first()
 
-    if permission.agent_id not in agent_permissions:
-        agent_permissions[permission.agent_id] = []
+    if not existing_permission:
+        db_permission = PermissionDB(
+            agent_id=permission.agent_id,
+            resource=permission.resource,
+            action=permission.action
+        )
 
-    if permission_value not in agent_permissions[permission.agent_id]:
-        agent_permissions[permission.agent_id].append(permission_value)
+        db.add(db_permission)
+        db.commit()
 
     return {
         "agent_id": permission.agent_id,
-        "permission": permission_value,
+        "permission": f"{permission.resource}:{permission.action}",
         "status": "assigned"
     }
 
+
 @router.get("/{agent_id}")
-def get_permissions(agent_id: str):
-    if agent_id not in agents:
+def get_permissions(
+    agent_id: str,
+    db: Session = Depends(get_db)
+):
+    agent = db.query(AgentDB).filter(
+        AgentDB.agent_id == agent_id
+    ).first()
+
+    if not agent:
         raise HTTPException(
             status_code=404,
             detail="Agent not found"
         )
 
+    permissions = db.query(PermissionDB).filter(
+        PermissionDB.agent_id == agent_id
+    ).all()
+
     return {
         "agent_id": agent_id,
-        "permissions": agent_permissions.get(agent_id, [])
+        "permissions": [
+            f"{permission.resource}:{permission.action}"
+            for permission in permissions
+        ]
     }
 
+
 @router.get("/{agent_id}/check")
-def check_permission(agent_id: str, resource: str, action: str):
-    if agent_id not in agents:
+def check_permission(
+    agent_id: str,
+    resource: str,
+    action: str,
+    db: Session = Depends(get_db)
+):
+    agent = db.query(AgentDB).filter(
+        AgentDB.agent_id == agent_id
+    ).first()
+
+    if not agent:
         raise HTTPException(
             status_code=404,
             detail="Agent not found"
         )
 
-    permission_value = f"{resource}:{action}"
-    permissions = agent_permissions.get(agent_id, [])
+    permission = db.query(PermissionDB).filter(
+        PermissionDB.agent_id == agent_id,
+        PermissionDB.resource == resource,
+        PermissionDB.action == action
+    ).first()
 
     return {
         "agent_id": agent_id,
-        "permission": permission_value,
-        "allowed": permission_value in permissions
+        "permission": f"{resource}:{action}",
+        "allowed": permission is not None
     }
