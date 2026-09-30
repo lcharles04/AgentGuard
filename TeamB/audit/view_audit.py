@@ -10,7 +10,6 @@ with open(LOG_FILE, "r") as file:
 
         print("Agent ID:", entry.get("agent_id", "N/A"))
         print("Delegator:", entry.get("delegator", "N/A"))
-        print("Tool:", entry.get("tool", "N/A"))
         print("Action:", entry.get("action", "N/A"))
         print("Resource:", entry.get("resource", "N/A"))
         print("Risk:", entry.get("risk", "N/A"))
