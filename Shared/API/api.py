@@ -3,7 +3,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 import os
 
-from TeamA.authorization import router as authorization_router
+from TeamA.app.routes.authorization import router as authorization_router
 try:
     from app.routes.delegations import router as delegations_router
 except ImportError:
