@@ -16,7 +16,3 @@ app.include_router(authorization_router)
 def health_check():
     return {"status": "ok", "service": "AgentGuard API"}
 
-# In-Memory Database tables (Python Dictionaries)
-agents_db = {}        # Key: agent_id -> Value: {"id": "...", "name": "..."}
-permissions_db = {}   # Key: agent_id -> Value: ["database:read", "ticket:write"]
-delegations_db = {}   # Key: delegation_id -> Value: {"human_id": "...", ...}
