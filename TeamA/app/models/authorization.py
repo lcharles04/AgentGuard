@@ -3,7 +3,6 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from typing import Optional
 
-# Import Team A's database connection
 from TeamA.database import get_connection
 
 router = APIRouter(prefix="/authorize", tags=["Authorization"])
@@ -28,7 +27,7 @@ def authorize_agent(request: AuthorizationRequest):
     conn = get_connection()
     cursor = conn.cursor()
 
-    # 1. Check if agent exists
+    # 1. Verify agent exists in agentguard.db
     cursor.execute("SELECT agent_id FROM agents WHERE agent_id = ?", (request.agent_id,))
     if not cursor.fetchone():
         conn.close()
@@ -36,7 +35,7 @@ def authorize_agent(request: AuthorizationRequest):
 
     required_permission = f"{request.resource}:{request.action}"
 
-    # 2. Check Direct Agent Permissions
+    # 2. Check Direct Permissions
     cursor.execute("""
         SELECT 1 FROM permissions 
         WHERE agent_id = ? AND resource = ? AND action = ?
@@ -48,7 +47,7 @@ def authorize_agent(request: AuthorizationRequest):
             decision="ALLOW",
             agent_id=request.agent_id,
             permission=required_permission,
-            reason="Agent possesses direct permission."
+            reason="Agent possesses explicit direct permission."
         )
 
     # 3. Check Human-to-Agent Delegations
@@ -71,10 +70,10 @@ def authorize_agent(request: AuthorizationRequest):
             reason=f"Authorized via delegated authority from human '{human_id}'."
         )
 
-    # 4. Deny access if no permission or delegation matches
+    # 4. Deny if neither matches
     return AuthorizationResponse(
         decision="DENY",
         agent_id=request.agent_id,
         permission=required_permission,
-        reason=f"Agent '{request.agent_id}' lacks direct or delegated permission."
+        reason=f"Agent '{request.agent_id}' lacks direct or delegated permission for '{required_permission}'."
     )
