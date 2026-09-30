@@ -1,9 +1,7 @@
 import sqlite3
 from pathlib import Path
 
-# Saves to TeamA/team_a.db, totally separate from Team B
-DB_FILE = Path(__file__).parent / "team_a.db"
-
+DB_FILE = Path(__file__).parent / "agentguard.db"
 
 def get_connection():
     return sqlite3.connect(DB_FILE)
