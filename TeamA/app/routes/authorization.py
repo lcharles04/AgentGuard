@@ -10,7 +10,6 @@ from TeamA.app.routes.permissions import agent_permissions
 
 router = APIRouter(prefix="/authorize", tags=["Authorization"])
 
-# Database path to SQLite storage
 DB_PATH = Path(__file__).resolve().parent.parent.parent / "agentguard.db"
 
 
@@ -27,7 +26,7 @@ def check_delegation(agent_id: str, resource: str, action: str) -> bool:
             SELECT delegation_id FROM delegations
             WHERE agent_id = ? AND resource = ? AND action = ?
               AND active = 1 AND (expires_at IS NULL OR expires_at > ?)
-        """,
+            """,
             (agent_id, resource, action, now_str),
         )
         row = cur.fetchone()
@@ -48,7 +47,7 @@ def authorize(request: AuthorizationRequest):
     # 2. Format requested permission
     permission_value = f"{request.resource}:{request.action}"
 
-    # 3. Classify risk level (LOW, MEDIUM, HIGH)
+    # 3. Classify risk level
     risk_level = classify_risk(request.resource, request.action)
 
     # 4. Check assigned permissions (Direct OR Delegated HMA)
@@ -73,7 +72,7 @@ def authorize(request: AuthorizationRequest):
             risk_level=risk_level.value,
         )
 
-    # 6. High-risk actions require human approval regardless of assignment
+    # 6. High-risk actions require human approval
     if risk_level == RiskLevel.HIGH:
         return AuthorizationResponse(
             decision="REQUIRE_APPROVAL",
@@ -95,6 +94,4 @@ def authorize(request: AuthorizationRequest):
         permission=permission_value,
         reason=reason_msg,
         risk_level=risk_level.value,
-    )
-        risk_level=risk_level.value
     )
