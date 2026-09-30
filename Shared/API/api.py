@@ -1,11 +1,17 @@
 from fastapi import FastAPI
 
-app = FastAPI()
+# Import Team A's router
+from TeamA.authorization import router as authorization_router
 
+app = FastAPI(title="AgentGuard Shared API")
 
-@app.post("/authorize")
-def authorize(request: dict):
-    return {
-        "decision": "Allow",
-        "reason": "Mock authorization: agent has permission for this action."
-    }
+# Shared In-Memory Data Stores
+agents_db = {}
+permissions_db = {}
+
+# Include Team A's routes in the shared application
+app.include_router(authorization_router)
+
+@app.get("/health")
+def health_check():
+    return {"status": "ok", "service": "AgentGuard API"}
