@@ -1,4 +1,8 @@
+import sqlite3
+from datetime import datetime
+from pathlib import Path
 from fastapi import APIRouter, HTTPException
+
 from TeamA.app.models.authorization import AuthorizationRequest, AuthorizationResponse
 from TeamA.app.models.risk import classify_risk, RiskLevel
 from TeamA.app.routes.agents import agents
@@ -6,50 +10,91 @@ from TeamA.app.routes.permissions import agent_permissions
 
 router = APIRouter(prefix="/authorize", tags=["Authorization"])
 
+# Database path to SQLite storage
+DB_PATH = Path(__file__).resolve().parent.parent.parent / "agentguard.db"
+
+
+def check_delegation(agent_id: str, resource: str, action: str) -> bool:
+    """Checks agentguard.db for an active, non-expired human-to-agent delegation."""
+    if not DB_PATH.exists():
+        return False
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        cur = conn.cursor()
+        now_str = datetime.utcnow().isoformat()
+        cur.execute(
+            """
+            SELECT delegation_id FROM delegations
+            WHERE agent_id = ? AND resource = ? AND action = ?
+              AND active = 1 AND (expires_at IS NULL OR expires_at > ?)
+        """,
+            (agent_id, resource, action, now_str),
+        )
+        row = cur.fetchone()
+        conn.close()
+        return row is not None
+    except Exception:
+        return False
+
+
 @router.post("", response_model=AuthorizationResponse)
 def authorize(request: AuthorizationRequest):
     # 1. Validate agent exists
     if request.agent_id not in agents:
         raise HTTPException(
-            status_code=404,
-            detail=f"Agent '{request.agent_id}' not found"
+            status_code=404, detail=f"Agent '{request.agent_id}' not found"
         )
 
     # 2. Format requested permission
     permission_value = f"{request.resource}:{request.action}"
 
-    # 3. Classify risk for this action (US3)
+    # 3. Classify risk level (LOW, MEDIUM, HIGH)
     risk_level = classify_risk(request.resource, request.action)
 
-    # 4. Check assigned permissions
+    # 4. Check assigned permissions (Direct OR Delegated HMA)
     assigned_permissions = agent_permissions.get(request.agent_id, [])
-    is_allowed = permission_value in assigned_permissions
+    has_direct_permission = permission_value in assigned_permissions
+    has_delegated_permission = False
 
-    # 5. No permission = deny, no matter the risk
+    if not has_direct_permission:
+        has_delegated_permission = check_delegation(
+            request.agent_id, request.resource, request.action
+        )
+
+    is_allowed = has_direct_permission or has_delegated_permission
+
+    # 5. Deny access if neither direct nor delegated permissions exist
     if not is_allowed:
         return AuthorizationResponse(
             decision="DENY",
             agent_id=request.agent_id,
             permission=permission_value,
-            reason="Access denied: Agent lacks required permission assignment.",
-            risk_level=risk_level.value
+            reason="Access denied: Agent lacks direct or delegated human permission assignment.",
+            risk_level=risk_level.value,
         )
 
-    # 6. Has permission, but high-risk actions still need a human
+    # 6. High-risk actions require human approval regardless of assignment
     if risk_level == RiskLevel.HIGH:
         return AuthorizationResponse(
             decision="REQUIRE_APPROVAL",
             agent_id=request.agent_id,
             permission=permission_value,
-            reason="Agent has permission, but this action is high-risk and requires human approval.",
-            risk_level=risk_level.value
+            reason="Agent has authorization, but this action is high-risk and requires human approval.",
+            risk_level=risk_level.value,
         )
 
-    # 7. Has permission, low/medium risk - allow it
+    # 7. Low / Medium risk actions are allowed
+    reason_msg = (
+        "Agent possesses explicit direct permission."
+        if has_direct_permission
+        else "Agent possesses valid delegated human permission."
+    )
     return AuthorizationResponse(
         decision="ALLOW",
         agent_id=request.agent_id,
         permission=permission_value,
-        reason="Agent possesses explicit permission for this action and resource.",
+        reason=reason_msg,
+        risk_level=risk_level.value,
+    )
         risk_level=risk_level.value
     )
