@@ -1,12 +1,16 @@
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
+import uuid
 from fastapi import APIRouter, HTTPException
 
 from TeamA.app.models.authorization import AuthorizationRequest, AuthorizationResponse
 from TeamA.app.models.risk import classify_risk, RiskLevel
+from TeamA.app.models.credential import Credential
 from TeamA.app.routes.agents import agents
 from TeamA.app.routes.permissions import agent_permissions
+from TeamA.app.routes.credentials import active_credentials
+from TeamA.app.routes.approvals import create_pending_approval
 
 router = APIRouter(prefix="/authorize", tags=["Authorization"])
 
@@ -72,26 +76,45 @@ def authorize(request: AuthorizationRequest):
             risk_level=risk_level.value,
         )
 
-    # 6. High-risk actions require human approval
+    # 6. High-risk actions require human approval - create a pending approval record
     if risk_level == RiskLevel.HIGH:
+        approval_id = create_pending_approval(
+            request.agent_id, request.resource, request.action, risk_level.value
+        )
         return AuthorizationResponse(
             decision="REQUIRE_APPROVAL",
             agent_id=request.agent_id,
             permission=permission_value,
             reason="Agent has authorization, but this action is high-risk and requires human approval.",
             risk_level=risk_level.value,
+            approval_id=approval_id,
         )
 
-    # 7. Low / Medium risk actions are allowed
+    # 7. Low / Medium risk actions are allowed - issue a short-lived credential
     reason_msg = (
         "Agent possesses explicit direct permission."
         if has_direct_permission
         else "Agent possesses valid delegated human permission."
     )
+
+    credential_id = f"cred-{uuid.uuid4().hex[:8]}"
+    issued_at = datetime.now()
+    expires = issued_at + timedelta(minutes=15)
+    active_credentials[credential_id] = Credential(
+        credential_id=credential_id,
+        agent_id=request.agent_id,
+        resource=request.resource,
+        action=request.action,
+        issued_at=issued_at.isoformat(),
+        expires_at=expires.isoformat(),
+    )
+
     return AuthorizationResponse(
         decision="ALLOW",
         agent_id=request.agent_id,
         permission=permission_value,
         reason=reason_msg,
         risk_level=risk_level.value,
+        credential_id=credential_id,
+        expires_at=expires.isoformat(),
     )
