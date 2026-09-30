@@ -1,18 +1,27 @@
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+import os
 
-# Import Team A's router
 from TeamA.authorization import router as authorization_router
+try:
+    from app.routes.delegations import router as delegations_router
+except ImportError:
+    from TeamA.app.routes.delegations import router as delegations_router
 
 app = FastAPI(title="AgentGuard Shared API")
 
-# Shared In-Memory Data Stores
-agents_db = {}
-permissions_db = {}
-
-# Include Team A's routes in the shared application
 app.include_router(authorization_router)
+app.include_router(delegations_router)
+
+static_dir = os.path.join(os.path.dirname(__file__), "static")
+if os.path.exists(static_dir):
+    app.mount("/static", StaticFiles(directory=static_dir), name="static")
+
+@app.get("/")
+def serve_dashboard():
+    return FileResponse(os.path.join(static_dir, "index.html"))
 
 @app.get("/health")
 def health_check():
     return {"status": "ok", "service": "AgentGuard API"}
-
