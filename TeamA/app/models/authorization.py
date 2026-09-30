@@ -20,6 +20,10 @@ class AuthorizationResponse(BaseModel):
     agent_id: str
     permission: str
     reason: str
+    risk_level: str = "UNKNOWN"
+    credential_id: Optional[str] = None
+    expires_at: Optional[str] = None
+    approval_id: Optional[str] = None
 
 
 @router.post("", response_model=AuthorizationResponse)
