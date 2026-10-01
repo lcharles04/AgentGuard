@@ -1,37 +1,62 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
+from sqlalchemy.orm import Session
 from datetime import datetime
 import uuid
 
+from TeamA.app.database import get_db
 from TeamA.app.models.agent import Agent, AgentCreate
+from TeamA.app.models.database_models import AgentDB
 
 
 router = APIRouter(prefix="/agents", tags=["Agents"])
 
-agents = {}
-
 
 @router.post("/", response_model=Agent)
-def register_agent(agent: AgentCreate):
+def register_agent(
+    agent: AgentCreate,
+    db: Session = Depends(get_db)
+):
     agent_id = f"agent-{uuid.uuid4().hex[:8]}"
 
-    new_agent = Agent(
+    db_agent = AgentDB(
         agent_id=agent_id,
         name=agent.name,
         description=agent.description,
-        status="active",
+        status="active"
+    )
+
+    db.add(db_agent)
+    db.commit()
+    db.refresh(db_agent)
+
+    return Agent(
+        agent_id=db_agent.agent_id,
+        name=db_agent.name,
+        description=db_agent.description,
+        status=db_agent.status,
         created_at=datetime.now()
     )
 
-    agents[agent_id] = new_agent
-
-    return new_agent
 
 @router.get("/{agent_id}", response_model=Agent)
-def get_agent(agent_id: str):
-    if agent_id not in agents:
+def get_agent(
+    agent_id: str,
+    db: Session = Depends(get_db)
+):
+    db_agent = db.query(AgentDB).filter(
+        AgentDB.agent_id == agent_id
+    ).first()
+
+    if not db_agent:
         raise HTTPException(
             status_code=404,
             detail="Agent not found"
         )
 
-    return agents[agent_id]
+    return Agent(
+        agent_id=db_agent.agent_id,
+        name=db_agent.name,
+        description=db_agent.description,
+        status=db_agent.status,
+        created_at=datetime.now()
+    )
