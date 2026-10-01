@@ -5,9 +5,21 @@ from TeamA.app.database import get_db
 from TeamA.app.models.permission import PermissionAssignment
 from TeamA.app.models.database_models import AgentDB, PermissionDB
 
-
 router = APIRouter(prefix="/permissions", tags=["Permissions"])
 
+# Human authority scopes used to validate human-to-agent delegation.
+# Direct agent permissions remain stored in the database.
+human_permissions = {
+    "user-mgr-01": [
+        "payroll_ledger:export",
+        "audit_logs:read",
+        "reports:generate"
+    ],
+    "user-dev-01": [
+        "code_repo:push",
+        "audit_logs:read"
+    ]
+}
 
 @router.post("/assign")
 def assign_permission(
@@ -36,7 +48,6 @@ def assign_permission(
             resource=permission.resource,
             action=permission.action
         )
-
         db.add(db_permission)
         db.commit()
 

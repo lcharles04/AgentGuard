@@ -36,7 +36,6 @@ def initialize_database():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             agent_id TEXT,
             delegator TEXT,
-            tool TEXT,
             action TEXT,
             resource TEXT,
             risk TEXT,

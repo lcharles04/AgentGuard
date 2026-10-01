@@ -12,7 +12,6 @@ LOG_FILE = Path(__file__).parent / "audit.log"
 def log_action(
     agent_id,
     delegator="N/A",
-    tool="N/A",
     action="N/A",
     resource="N/A",
     risk="N/A",
@@ -28,7 +27,6 @@ def log_action(
     log_entry = {
         "agent_id": agent_id,
         "delegator": delegator,
-        "tool": tool,
         "action": action,
         "resource": resource,
         "risk": risk,
@@ -50,7 +48,6 @@ def log_action(
         (
             agent_id,
             delegator,
-            tool,
             action,
             resource,
             risk,
@@ -62,11 +59,10 @@ def log_action(
             authorization_timestamp,
             execution_timestamp
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         agent_id,
         delegator,
-        tool,
         action,
         resource,
         risk,

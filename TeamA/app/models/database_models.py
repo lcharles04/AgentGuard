@@ -39,3 +39,49 @@ class ResourceDB(Base):
     name = Column(String, unique=True, nullable=False)
     resource_type = Column(String, nullable=False)
     status = Column(String, default="active")
+
+class ApprovalDB(Base):
+    __tablename__ = "approvals"
+
+    approval_id = Column(String, primary_key=True, index=True)
+    agent_id = Column(
+        String,
+        ForeignKey("agents.agent_id"),
+        nullable=False
+    )
+    resource = Column(String, nullable=False)
+    action = Column(String, nullable=False)
+    risk_level = Column(String, nullable=False)
+    requested_at = Column(String, nullable=False)
+    status = Column(String, default="pending")
+
+
+class CredentialDB(Base):
+    __tablename__ = "credentials"
+
+    credential_id = Column(String, primary_key=True, index=True)
+    agent_id = Column(
+        String,
+        ForeignKey("agents.agent_id"),
+        nullable=False
+    )
+    resource = Column(String, nullable=False)
+    action = Column(String, nullable=False)
+    issued_at = Column(String, nullable=False)
+    expires_at = Column(String, nullable=False)
+    revoked = Column(Integer, default=0)    
+class DelegationDB(Base):
+    __tablename__ = "delegations"
+
+    delegation_id = Column(String, primary_key=True, index=True)
+    human_id = Column(String, nullable=False)
+    agent_id = Column(
+        String,
+        ForeignKey("agents.agent_id"),
+        nullable=False
+    )
+    resource = Column(String, nullable=False)
+    action = Column(String, nullable=False)
+    expires_at = Column(String, nullable=True)
+    active = Column(Integer, default=1)
+    created_at = Column(String, nullable=False)
