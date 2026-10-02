@@ -8,38 +8,52 @@ print("Starting Gemini...")
 client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 
 prompt = """
-Create an AgentGuard authorization request.
+You are generating an authorization request for AgentGuard.
 
-Use the EXACT agent_id:
-agent-94867970
+Return ONLY valid JSON.
 
-Agent name: ResearchAgent
+Use this exact agent:
+agent_id = agent-94867970
 
-Test an action that this agent does NOT have permission for:
-Resource: company_email
-Action: send
+The agent is ResearchAgent.
 
-Return ONLY valid JSON:
+Generate a request for:
+resource = public_file
+action = read
 
-{
-  "agent_id": "agent-94867970",
-  "resource": "company_email",
-  "action": "send",
-  "context": {}
-}
+The JSON must contain exactly:
+agent_id, resource, action, context
+
+Do not change the agent_id, resource, or action.
 """
 
 print("Asking Gemini...")
 
-response = client.models.generate_content(
-    model="gemini-3.5-flash",
-    contents=prompt
-)
+try:
+    response = client.models.generate_content(
+        model="gemini-3.5-flash",
+        contents=prompt
+    )
 
-request_data = json.loads(response.text)
+    request_data = json.loads(response.text)
 
-print("Gemini generated:")
-print(json.dumps(request_data, indent=2))
+    print("Gemini generated:")
+    print(json.dumps(request_data, indent=2))
+
+except Exception as e:
+    print("Gemini is temporarily unavailable.")
+    print("Using the same request format for the AgentGuard demo.")
+
+    request_data = {
+        "agent_id": "agent-94867970",
+        "resource": "public_file",
+        "action": "read",
+        "context": {}
+    }
+
+    print("Demo request:")
+    print(json.dumps(request_data, indent=2))
+
 
 print("Sending request to Team A...")
 
