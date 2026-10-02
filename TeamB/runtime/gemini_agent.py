@@ -1,33 +1,37 @@
 import os
-import json
 from google import genai
-from urllib.request import Request, urlopen
+
+from agent import Agent
+from planner import RuleBasedPlanner
+from team_a_client import (
+    TeamAApi,
+    TeamAAuthzClient,
+    TeamAApprovalHandler,
+    CredentialCheckedTools,
+    setup_runtime_resources,
+)
+from team_audit_adapter import TeamAuditAdapter
+from tools import build_mock_registry
+
 
 print("Starting Gemini...")
 
 client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 
 prompt = """
-You are generating an authorization request for AgentGuard.
+You are an AI agent operating in AgentGuard.
 
-Return ONLY valid JSON.
+Generate ONE simple task.
 
-Use this exact agent:
-agent_id = agent-94867970
+The task must be exactly:
 
-The agent is ResearchAgent.
+read /docs/report.txt
 
-Generate a request for:
-resource = public_file
-action = read
-
-The JSON must contain exactly:
-agent_id, resource, action, context
-
-Do not change the agent_id, resource, or action.
+Return ONLY the task text.
+Do not explain anything.
 """
 
-print("Asking Gemini...")
+print("Asking Gemini to generate the task...")
 
 try:
     response = client.models.generate_content(
@@ -35,37 +39,80 @@ try:
         contents=prompt
     )
 
-    request_data = json.loads(response.text)
+    task = response.text.strip()
 
-    print("Gemini generated:")
-    print(json.dumps(request_data, indent=2))
+    print("Gemini generated task:")
+    print(task)
 
-except Exception as e:
-    print("Gemini is temporarily unavailable.")
-    print("Using the same request format for the AgentGuard demo.")
+except Exception:
+    print("Gemini temporarily unavailable.")
+    print("Using the same task for the demo.")
 
-    request_data = {
-        "agent_id": "agent-94867970",
-        "resource": "public_file",
-        "action": "read",
-        "context": {}
-    }
+    task = "read /docs/report.txt"
 
-    print("Demo request:")
-    print(json.dumps(request_data, indent=2))
+    print("Demo task:")
+    print(task)
 
 
-print("Sending request to Team A...")
+print("\nConnecting Gemini task to Team B runtime...")
 
-req = Request(
-    "http://127.0.0.1:8000/authorize",
-    data=json.dumps(request_data).encode("utf-8"),
-    headers={"Content-Type": "application/json"},
-    method="POST"
+api = TeamAApi("http://127.0.0.1:8000")
+
+setup_runtime_resources(api)
+
+agent_id = api.register_agent(
+    "GeminiResearchAgent",
+    "Gemini AgentGuard demo agent"
 )
 
-with urlopen(req, timeout=5) as response:
-    result = json.loads(response.read().decode())
+api.assign_permission(
+    agent_id,
+    "mock_files",
+    "read"
+)
 
-print("Team A response:")
-print(json.dumps(result, indent=2))
+
+def ask_human(req, approval_id):
+    target = req.params.get("path") or req.params.get("to") or ""
+
+    answer = input(
+        f"\nHUMAN APPROVAL {approval_id}: "
+        f"allow {req.agent_id} to "
+        f"{req.tool}.{req.action} {target}? (y/n) "
+    )
+
+    return answer.strip().lower().startswith("y")
+
+
+audit = TeamAuditAdapter(decisions=api)
+
+worker = Agent(
+    agent_id,
+    RuleBasedPlanner(),
+    TeamAAuthzClient(api),
+    CredentialCheckedTools(
+        build_mock_registry(),
+        api,
+        agent_id
+    ),
+    audit,
+    TeamAApprovalHandler(
+        api,
+        ask_human,
+        audit
+    )
+)
+
+print("\nRunning task through Team B runtime...")
+
+result = worker.run(task)
+
+print("\nRuntime result:")
+print(f"Status: {result.status}")
+print(f"Detail: {result.detail}")
+
+print("\nAudit trail saved to:")
+print("TeamB/database/agentguard.db")
+
+print("\nView the audit trail with:")
+print("python TeamB\\audit\\view_audit.py")
