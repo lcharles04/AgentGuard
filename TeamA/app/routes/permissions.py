@@ -11,13 +11,12 @@ router = APIRouter(prefix="/permissions", tags=["Permissions"])
 # Direct agent permissions remain stored in the database.
 human_permissions = {
     "user-mgr-01": [
-        "payroll_ledger:export",
-        "audit_logs:read",
-        "reports:generate"
+        "public_file:read",
+        "company_email:send",
+        "protected_record:delete"
     ],
     "user-dev-01": [
-        "code_repo:push",
-        "audit_logs:read"
+        "public_file:read"
     ]
 }
 
