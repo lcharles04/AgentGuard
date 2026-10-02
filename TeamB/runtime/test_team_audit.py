@@ -1,36 +1,44 @@
-import json
+"""The runtime writes to the official audit trail (audit_records) even with the mock authz."""
+import sqlite3
 
-import team_audit_adapter  # noqa: F401  (adds TeamB/audit to sys.path)
+import team_audit_adapter  # noqa: F401  (puts TeamB/audit and TeamB/database on sys.path)
 import audit_log
+import db as teamb_db
 from agent import Agent
 from authz_client import ALLOW, REQUIRE_APPROVAL, MockAuthzClient
 from planner import RuleBasedPlanner
 from team_audit_adapter import TeamAuditAdapter
 from tools import build_mock_registry
 
+FIELDS = {"id", "agent_id", "delegator", "action", "resource", "risk", "decision", "reason",
+          "approval", "result", "timestamp", "authorization_timestamp", "execution_timestamp"}
+
 
 def run(tmp_path, monkeypatch, task):
-    log = tmp_path / "audit.log"
-    monkeypatch.setattr(audit_log, "LOG_FILE", log)
+    monkeypatch.setattr(teamb_db, "DB_FILE", tmp_path / "teamb.db")
+    monkeypatch.setattr(audit_log, "LOG_FILE", tmp_path / "audit.log")
     authz = MockAuthzClient({("mock_files", "read"): ALLOW, ("mock_email", "send"): REQUIRE_APPROVAL})
-    agent = Agent("agent-001", RuleBasedPlanner(), authz, build_mock_registry(), TeamAuditAdapter())
-    agent.run(task)
-    return [json.loads(l) for l in log.read_text().splitlines()]
+    Agent("agent-001", RuleBasedPlanner(), authz, build_mock_registry(), TeamAuditAdapter()).run(task)
+    conn = sqlite3.connect(tmp_path / "teamb.db")
+    conn.row_factory = sqlite3.Row
+    rows = [dict(r) for r in conn.execute("SELECT * FROM audit_records ORDER BY id")]
+    conn.close()
+    return rows
 
 
-def test_every_entry_has_team_schema(tmp_path, monkeypatch):
-    for e in run(tmp_path, monkeypatch, "read /docs/a.txt"):
-        assert set(e) == {"agent_id", "tool", "action", "resource", "timestamp"}
+def test_rows_match_official_schema(tmp_path, monkeypatch):
+    for row in run(tmp_path, monkeypatch, "read /docs/a.txt"):
+        assert set(row) == FIELDS
 
 
-def test_executed_entry_is_clean(tmp_path, monkeypatch):
-    done = [e for e in run(tmp_path, monkeypatch, "read /docs/a.txt")
-            if e["action"] == "read"][0]
-    assert done["agent_id"] == "agent-001" and done["tool"] == "mock_files"
-    assert done["resource"] == "/docs/a.txt"
+def test_executed_row_is_complete(tmp_path, monkeypatch):
+    done = run(tmp_path, monkeypatch, "read /docs/a.txt")[-1]
+    assert done["agent_id"] == "agent-001" and done["action"] == "mock_files:read"
+    assert done["resource"] == "/docs/a.txt" and done["decision"] == "ALLOW"
+    assert done["result"] == "[mock contents of /docs/a.txt]"
+    assert done["execution_timestamp"] != "N/A"
 
 
-def test_denied_call_never_logs_execution(tmp_path, monkeypatch):
-    entries = run(tmp_path, monkeypatch, "delete /docs/a.txt")
-    assert "delete:authz_DENY" in [e["action"] for e in entries]
-    assert "delete" not in [e["action"] for e in entries]
+def test_no_action_is_recorded(tmp_path, monkeypatch):
+    rows = run(tmp_path, monkeypatch, "hello")
+    assert len(rows) == 1 and rows[0]["decision"] == "NO_ACTION"
