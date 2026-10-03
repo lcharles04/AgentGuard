@@ -12,8 +12,7 @@ class RunResult:
 
 
 def _resource(params):
-    return str(params.get("path") or params.get("to") or "")
-
+    return str(params.get("resource") or "")
 
 class Agent:
     def __init__(self, agent_id, planner, authz: AuthzClient, tools, audit,
@@ -33,7 +32,12 @@ class Agent:
             self.audit.append(agent_id=self.agent_id, event="no_action", task=task)
             return RunResult("no_action", "planner chose no tool")
 
-        req = AuthzRequest(self.agent_id, call.tool, call.action, call.params)
+        req = AuthzRequest(
+    call.params.get("agent_id", self.agent_id),
+    call.tool,
+    call.action,
+    call.params
+)
         resp = self.authz.authorize(req)
         self.audit.append(agent_id=self.agent_id, event="authz_decision",
                           tool=call.tool, action=call.action,

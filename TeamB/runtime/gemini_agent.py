@@ -21,17 +21,38 @@ client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 prompt = """
 You are an AI agent operating in AgentGuard.
 
-Generate ONE simple task.
+Generate ONE authorization request using ONLY the information below.
 
-The task must be exactly:
+Agents:
+- agent-94867970: public_file, read
+- agent-280fc6c2: company_email, send
+- agent-d6456cfa: protected_record, delete
 
-read /docs/report.txt
+Resources:
+- public_file
+- company_email
+- protected_record
 
-Return ONLY the task text.
+Actions:
+- read
+- send
+- delete
+
+Generate a valid combination from the information above.
+
+Return ONLY this JSON format:
+
+{
+  "agent_id": "agent-94867970",
+  "resource": "public_file",
+  "action": "read",
+  "context": {}
+}
+
 Do not explain anything.
 """
 
-print("Asking Gemini to generate the task...")
+print("Asking Gemini to generate the authorization request...")
 
 try:
     response = client.models.generate_content(
@@ -41,36 +62,33 @@ try:
 
     task = response.text.strip()
 
-    print("Gemini generated task:")
+    print("Gemini generated request:")
     print(task)
 
 except Exception:
     print("Gemini temporarily unavailable.")
-    print("Using the same task for the demo.")
+    print("Using a demo request.")
 
-    task = "read /docs/report.txt"
+    task = """
+{
+  "agent_id": "agent-94867970",
+  "resource": "public_file",
+  "action": "read",
+  "context": {}
+}
+"""
 
-    print("Demo task:")
+    print("Demo request:")
     print(task)
 
 
-print("\nConnecting Gemini task to Team B runtime...")
+print("\nConnecting Gemini to Team B runtime...")
 
 api = TeamAApi("http://127.0.0.1:8000")
 
 setup_runtime_resources(api)
 
-agent_id = api.register_agent(
-    "GeminiResearchAgent",
-    "Gemini AgentGuard demo agent"
-)
-
-api.assign_permission(
-    agent_id,
-    "mock_files",
-    "read"
-)
-
+agent_id = "agent-94867970"
 
 def ask_human(req, approval_id):
     target = req.params.get("path") or req.params.get("to") or ""
@@ -103,7 +121,7 @@ worker = Agent(
     )
 )
 
-print("\nRunning task through Team B runtime...")
+print("\nSending request through Team B runtime to Team A...")
 
 result = worker.run(task)
 

@@ -1,5 +1,5 @@
-"""Decides which tool to call for a task. Rule-based stub; swap in an LLM later."""
-import re
+"""Converts an authorization request into a runtime tool call."""
+import json
 from dataclasses import dataclass
 from typing import Optional, Protocol
 
@@ -17,11 +17,27 @@ class Planner(Protocol):
 
 class RuleBasedPlanner:
     def decide(self, task: str) -> Optional[ToolCall]:
-        t = task.strip()
-        if m := re.match(r"(?i)read\s+(\S+)", t):
-            return ToolCall("mock_files", "read", {"path": m.group(1)})
-        if m := re.match(r"(?i)delete\s+(\S+)", t):
-            return ToolCall("mock_files", "delete", {"path": m.group(1)})
-        if m := re.match(r"(?i)email\s+(\S+)", t):
-            return ToolCall("mock_email", "send", {"to": m.group(1), "body": t})
-        return None
+
+        try:
+            request = json.loads(task)
+
+            agent_id = request.get("agent_id")
+            resource = request.get("resource")
+            action = request.get("action")
+
+            if not agent_id or not resource or not action:
+                return None
+
+            return ToolCall(
+                resource,
+                action,
+                {
+                    "agent_id": agent_id,
+                    "resource": resource,
+                    "action": action,
+                    "context": request.get("context", {})
+                }
+            )
+
+        except (json.JSONDecodeError, TypeError):
+            return None

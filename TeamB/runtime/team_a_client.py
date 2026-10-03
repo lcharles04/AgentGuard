@@ -202,6 +202,6 @@ RUNTIME_RESOURCES = ["mock_files", "mock_email"]
 
 
 def setup_runtime_resources(api: TeamAApi):
-    """Registers the runtime's tools as Team A resources. Safe to run more than once."""
+    """Registers the resources used by the runtime."""
     for name in RUNTIME_RESOURCES:
-        api.register_resource(name, "tool")
+        api.register_resource(name, "resource")
