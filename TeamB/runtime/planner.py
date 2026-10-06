@@ -21,18 +21,16 @@ class RuleBasedPlanner:
         try:
             request = json.loads(task)
 
-            agent_id = request.get("agent_id")
             resource = request.get("resource")
             action = request.get("action")
 
-            if not agent_id or not resource or not action:
+            if not resource or not action:
                 return None
 
             return ToolCall(
                 resource,
                 action,
                 {
-                    "agent_id": agent_id,
                     "resource": resource,
                     "action": action,
                     "context": request.get("context", {})

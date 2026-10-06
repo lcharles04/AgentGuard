@@ -21,34 +21,35 @@ client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 prompt = """
 You are an AI agent operating in AgentGuard.
 
-Generate ONE authorization request using ONLY the information below.
+Generate ONE authorization request.
 
-Agents:
-- agent-94867970: public_file, read
-- agent-280fc6c2: company_email, send
-- agent-d6456cfa: protected_record, delete
+You may choose ONLY:
+- resource
+- action
+- context
 
-Resources:
+You MUST NOT provide or choose an agent_id.
+The trusted runtime will provide the authenticated agent identity.
+
+Available resources:
 - public_file
 - company_email
 - protected_record
 
-Actions:
+Available actions:
 - read
 - send
 - delete
 
-Generate a valid combination from the information above.
-
 Return ONLY this JSON format:
 
 {
-  "agent_id": "agent-94867970",
   "resource": "public_file",
   "action": "read",
   "context": {}
 }
 
+Do not include agent_id.
 Do not explain anything.
 """
 
@@ -71,7 +72,6 @@ except Exception:
 
     task = """
 {
-  "agent_id": "agent-94867970",
   "resource": "public_file",
   "action": "read",
   "context": {}
@@ -88,7 +88,9 @@ api = TeamAApi("http://127.0.0.1:8000")
 
 setup_runtime_resources(api)
 
+# Trusted runtime provides the authenticated agent identity.
 agent_id = "agent-94867970"
+
 
 def ask_human(req, approval_id):
     target = req.params.get("path") or req.params.get("to") or ""
