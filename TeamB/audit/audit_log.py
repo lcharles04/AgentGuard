@@ -1,3 +1,4 @@
+
 from datetime import datetime
 import json
 from pathlib import Path
@@ -11,6 +12,7 @@ LOG_FILE = Path(__file__).parent / "audit.log"
 
 def log_action(
     agent_id,
+    request_id="N/A",
     delegator="N/A",
     action="N/A",
     resource="N/A",
@@ -25,6 +27,7 @@ def log_action(
     timestamp = datetime.now().isoformat()
 
     log_entry = {
+        "request_id": request_id,
         "agent_id": agent_id,
         "delegator": delegator,
         "action": action,
@@ -46,6 +49,7 @@ def log_action(
     cursor.execute("""
         INSERT INTO audit_records
         (
+            request_id,
             agent_id,
             delegator,
             action,
@@ -59,8 +63,9 @@ def log_action(
             authorization_timestamp,
             execution_timestamp
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
+        request_id,
         agent_id,
         delegator,
         action,
@@ -79,7 +84,7 @@ def log_action(
     connection.close()
 
     # Keep the readable audit log too
-    with open(LOG_FILE, "a") as file:
+    with open(LOG_FILE, "a", encoding="utf-8") as file:
         file.write(json.dumps(log_entry) + "\n")
 
     return log_entry

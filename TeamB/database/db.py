@@ -1,3 +1,4 @@
+
 import sqlite3
 from pathlib import Path
 
@@ -34,6 +35,7 @@ def initialize_database():
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS audit_records (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
+            request_id TEXT,
             agent_id TEXT,
             delegator TEXT,
             action TEXT,
@@ -49,11 +51,12 @@ def initialize_database():
         )
     """)
 
-    # Add new audit columns if they do not already exist
+    # Add any missing columns without deleting existing records.
     cursor.execute("PRAGMA table_info(audit_records)")
     existing_columns = {column[1] for column in cursor.fetchall()}
 
     new_columns = {
+        "request_id": "TEXT",
         "delegator": "TEXT",
         "risk": "TEXT",
         "approval": "TEXT",

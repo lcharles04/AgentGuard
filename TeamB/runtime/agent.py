@@ -1,4 +1,7 @@
+
 """Agent runtime: task in -> plan -> authorize -> execute -> audit."""
+
+import uuid
 from dataclasses import dataclass
 from typing import Callable, Optional
 
@@ -13,6 +16,10 @@ class RunResult:
 
 def _resource(params):
     return str(params.get("resource") or "")
+
+
+def _new_request_id():
+    return f"REQ-{uuid.uuid4().hex[:8]}"
 
 
 class Agent:
@@ -33,16 +40,21 @@ class Agent:
         self.approval_handler = approval_handler
 
     def run(self, task: str) -> RunResult:
+        call = self.planner.decide(task)
+
+        # Generate one ID for this request, after planning.
+        request_id = _new_request_id()
+
         self.audit.append(
+            request_id=request_id,
             agent_id=self.agent_id,
             event="task_received",
             task=task
         )
 
-        call = self.planner.decide(task)
-
         if call is None:
             self.audit.append(
+                request_id=request_id,
                 agent_id=self.agent_id,
                 event="no_action",
                 task=task
@@ -61,6 +73,7 @@ class Agent:
         resp = self.authz.authorize(req)
 
         self.audit.append(
+            request_id=request_id,
             agent_id=self.agent_id,
             event="authz_decision",
             tool=call.tool,
@@ -95,6 +108,7 @@ class Agent:
 
         except Exception as e:  # noqa: BLE001
             self.audit.append(
+                request_id=request_id,
                 agent_id=self.agent_id,
                 event="tool_error",
                 tool=call.tool,
@@ -105,6 +119,7 @@ class Agent:
             return RunResult("error", str(e))
 
         self.audit.append(
+            request_id=request_id,
             agent_id=self.agent_id,
             event="tool_executed",
             tool=call.tool,

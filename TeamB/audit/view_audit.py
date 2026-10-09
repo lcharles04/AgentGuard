@@ -1,13 +1,15 @@
+
 import json
 from pathlib import Path
 
 LOG_FILE = Path(__file__).parent / "audit.log"
 
 
-with open(LOG_FILE, "r") as file:
+with open(LOG_FILE, "r", encoding="utf-8") as file:
     for line in file:
         entry = json.loads(line)
 
+        print("Request ID:", entry.get("request_id", "N/A"))
         print("Agent ID:", entry.get("agent_id", "N/A"))
         print("Delegator:", entry.get("delegator", "N/A"))
         print("Action:", entry.get("action", "N/A"))

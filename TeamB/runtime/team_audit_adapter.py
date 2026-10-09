@@ -1,17 +1,5 @@
-"""Writes runtime events to the official Team B audit trail.
 
-Target: TeamB/audit/audit_log.py -> log_action() -> audit_records table
-(TeamB/database/agentguard.db), plus the readable TeamB/audit/audit.log.
-
-Rows written:
-  - one row when Team A decides (decision, risk, reason, authorization_timestamp)
-  - one row when a human denies an approval
-  - one complete row when the tool runs or fails (adds result and execution_timestamp)
-  - one row when the planner picks no tool
-
-`decisions` is optional. Pass a TeamAApi so rows include Team A's risk level,
-approval status, and delegation. Without it those fields are "N/A".
-"""
+"""Writes runtime events to the official Team B audit trail."""
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -37,9 +25,9 @@ def _now():
 
 class TeamAuditAdapter:
     def __init__(self, decisions=None):
-        initialize_database()  # creates audit_records if missing; safe to repeat
+        initialize_database()
         self.decisions = decisions
-        self._authz = {}  # (agent_id, tool, action) -> fields from the authz row
+        self._authz = {}
 
     def _details(self, key):
         if self.decisions is None:
@@ -49,14 +37,21 @@ class TeamAuditAdapter:
     def append(self, **event):
         name = event.get("event")
         agent_id = event["agent_id"]
+        request_id = event.get("request_id", "N/A")
 
         if name == "task_received":
-            return None  # the decision and result rows already describe the task
+            return None
+
         if name == "no_action":
             return audit_log.log_action(
-                agent_id, action="none", resource=event.get("task", "N/A"),
-                decision="NO_ACTION", reason="planner chose no tool",
-                result="nothing executed")
+                agent_id,
+                request_id=request_id,
+                action="none",
+                resource=event.get("task", "N/A"),
+                decision="NO_ACTION",
+                reason="planner chose no tool",
+                result="nothing executed"
+            )
 
         tool, act = event["tool"], event["action"]
         key = (agent_id, tool, act)
@@ -74,28 +69,52 @@ class TeamAuditAdapter:
             }
             self._authz[key] = info
             return audit_log.log_action(
-                agent_id, action=permission, resource=resource,
+                agent_id,
+                request_id=request_id,
+                action=permission,
+                resource=resource,
                 approval=d.get("approval", "N/A"),
-                result=_AUTHZ_RESULT.get(event["decision"], "blocked"), **info)
+                result=_AUTHZ_RESULT.get(
+                    event["decision"], "blocked"
+                ),
+                **info
+            )
 
         if name == "approval_decision":
             info = self._authz.get(key, {})
             approved = event["approved"]
             if approved:
-                return None  # the execution row records the approval
+                return None
+
             self._authz.pop(key, None)
             return audit_log.log_action(
-                agent_id, action=permission, resource=resource,
-                approval=self._details(key).get("approval", "denied by human"),
-                result="blocked: human denied approval", **info)
+                agent_id,
+                request_id=request_id,
+                action=permission,
+                resource=resource,
+                approval=self._details(key).get(
+                    "approval", "denied by human"
+                ),
+                result="blocked: human denied approval",
+                **info
+            )
 
         if name in ("tool_executed", "tool_error"):
             info = self._authz.pop(key, {})
-            result = (str(event.get("result", "")) if name == "tool_executed"
-                      else f"error: {event.get('error', '')}")
+            result = (
+                str(event.get("result", ""))
+                if name == "tool_executed"
+                else f"error: {event.get('error', '')}"
+            )
             return audit_log.log_action(
-                agent_id, action=permission, resource=resource,
+                agent_id,
+                request_id=request_id,
+                action=permission,
+                resource=resource,
                 approval=self._details(key).get("approval", "N/A"),
-                result=result, execution_timestamp=_now(), **info)
+                result=result,
+                execution_timestamp=_now(),
+                **info
+            )
 
         return None
