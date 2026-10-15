@@ -13,6 +13,19 @@ from TeamA.app.models import database_models
 
 Base.metadata.create_all(bind=engine)
 
+
+def ensure_credential_used_column():
+    # create_all won't alter old tables, so add the column if the db is older
+    with engine.begin() as conn:
+        cols = [row[1] for row in conn.exec_driver_sql("PRAGMA table_info(credentials)")]
+        if cols and "used" not in cols:
+            conn.exec_driver_sql(
+                "ALTER TABLE credentials ADD COLUMN used INTEGER DEFAULT 0"
+            )
+
+
+ensure_credential_used_column()
+
 app = FastAPI(
     title="AgentGuard Team A API",
     description="Identity, Policy, and Approval Service"
