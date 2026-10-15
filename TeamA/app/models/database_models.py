@@ -40,6 +40,7 @@ class ResourceDB(Base):
     resource_type = Column(String, nullable=False)
     status = Column(String, default="active")
 
+
 class ApprovalDB(Base):
     __tablename__ = "approvals"
 
@@ -69,7 +70,10 @@ class CredentialDB(Base):
     action = Column(String, nullable=False)
     issued_at = Column(String, nullable=False)
     expires_at = Column(String, nullable=False)
-    revoked = Column(Integer, default=0)    
+    revoked = Column(Integer, default=0)
+    used = Column(Integer, default=0)  # single use: flips to 1 on first good validate
+
+
 class DelegationDB(Base):
     __tablename__ = "delegations"
 
