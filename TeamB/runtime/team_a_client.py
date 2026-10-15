@@ -84,9 +84,11 @@ class TeamAApi:
     def deny(self, approval_id):
         return self._send("POST", f"/approvals/{quote(approval_id)}/deny")
 
-    def validate(self, credential_id, resource, action):
-        return self._send("POST", "/credentials/validate",
-                          query={"credential_id": credential_id, "resource": resource, "action": action})
+    def validate(self, credential_id, resource, action, agent_id=None):
+        query = {"credential_id": credential_id, "resource": resource, "action": action}
+        if agent_id is not None:
+            query["agent_id"] = agent_id  # Team A rejects a credential issued to someone else
+        return self._send("POST", "/credentials/validate", query=query)
 
 
 def _ts(iso):
@@ -179,7 +181,8 @@ class TeamAApprovalHandler:
 class CredentialCheckedTools:
     """Wraps the tool registry. A tool only runs if Team A says its credential is valid.
 
-    Credentials are single use: they are removed after one attempt.
+    Credentials are single use: they are removed after one attempt, and Team A
+    also burns them server-side, so a copied credential can't be replayed.
     A failed check raises, so agent.py logs it as tool_error in the audit trail.
     """
 
@@ -192,7 +195,7 @@ class CredentialCheckedTools:
         cred = self.api.credentials.pop((self.agent_id, tool, action), None)
         if cred is None:
             raise PermissionError(f"no Team A credential for {tool}:{action}")
-        r = self.api.validate(cred, tool, action)
+        r = self.api.validate(cred, tool, action, self.agent_id)
         if not r.get("valid"):
             raise PermissionError(f"Team A rejected credential {cred}: {r.get('reason')}")
         return self.tools.execute(tool, action, params)
