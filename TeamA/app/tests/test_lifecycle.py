@@ -2,7 +2,7 @@
 
 Runs the real FastAPI app in-process against a throwaway database.
 Install once:  pip install pytest httpx
-Run from repo root:  python -m pytest TeamA/tests/test_lifecycle.py -v
+Run from repo root:  python -m pytest TeamA/app/tests/test_lifecycle.py -v
 """
 import os
 import sys
@@ -82,6 +82,22 @@ def validate(client, cred, res, act, aid=None, consume=True):
     return client.post("/credentials/validate", params=params).json()
 
 
+def approve(client, approval_id, approver="user-mgr-01"):
+    return client.post(
+        f"/approvals/{approval_id}/approve", params={"approver_id": approver}
+    )
+
+
+def deny(client, approval_id, approver="user-mgr-01"):
+    return client.post(
+        f"/approvals/{approval_id}/deny", params={"approver_id": approver}
+    )
+
+
+def pending_ids(client):
+    return [p["approval_id"] for p in client.get("/approvals/pending").json()]
+
+
 def expire(cred_id):
     # push expiry into the past instead of waiting 15 minutes
     db = database.SessionLocal()
@@ -137,28 +153,76 @@ def test_high_risk_requires_approval_and_has_no_credential_yet(client):
     r = authorize(client, aid, "protected_record", "delete")
     assert r["decision"] == "REQUIRE_APPROVAL" and r["risk_level"] == "HIGH"
     assert r["credential_id"] is None and r["approval_id"]
-    pending = [p["approval_id"] for p in client.get("/approvals/pending").json()]
-    assert r["approval_id"] in pending
+    assert r["approval_id"] in pending_ids(client)
 
 
 def test_human_approves_credential_works_once(client):
     aid = new_agent(client, [("protected_record", "delete")])
     r = authorize(client, aid, "protected_record", "delete")
-    ok = client.post(f"/approvals/{r['approval_id']}/approve").json()
+    ok = approve(client, r["approval_id"]).json()
     cred = ok["credential_id"]
     assert validate(client, cred, "protected_record", "delete", aid)["valid"] is True
     assert validate(client, cred, "protected_record", "delete", aid)["valid"] is False
     # approving twice must not mint a second credential
-    assert client.post(f"/approvals/{r['approval_id']}/approve").status_code == 400
+    assert approve(client, r["approval_id"]).status_code == 400
 
 
 def test_human_denies_no_credential_ever(client):
     aid = new_agent(client, [("protected_record", "delete")])
     r = authorize(client, aid, "protected_record", "delete")
-    assert client.post(f"/approvals/{r['approval_id']}/deny").json()["status"] == "denied"
-    assert client.post(f"/approvals/{r['approval_id']}/approve").status_code == 400
-    pending = [p["approval_id"] for p in client.get("/approvals/pending").json()]
-    assert r["approval_id"] not in pending
+    assert deny(client, r["approval_id"]).json()["status"] == "denied"
+    assert approve(client, r["approval_id"]).status_code == 400
+    assert r["approval_id"] not in pending_ids(client)
+
+
+# ---------- adversarial: who is allowed to approve ----------
+
+def test_agent_cannot_approve_its_own_request(client):
+    aid = new_agent(client, [("protected_record", "delete")])
+    r = authorize(client, aid, "protected_record", "delete")
+    res = approve(client, r["approval_id"], approver=aid)
+    assert res.status_code == 403 and "Self-approval" in res.json()["detail"]
+    assert r["approval_id"] in pending_ids(client)  # still waiting on a real human
+
+
+def test_agent_cannot_deny_either(client):
+    aid = new_agent(client, [("protected_record", "delete")])
+    r = authorize(client, aid, "protected_record", "delete")
+    assert deny(client, r["approval_id"], approver=aid).status_code == 403
+    assert r["approval_id"] in pending_ids(client)
+
+
+def test_unknown_approver_is_rejected(client):
+    aid = new_agent(client, [("protected_record", "delete")])
+    r = authorize(client, aid, "protected_record", "delete")
+    res = approve(client, r["approval_id"], approver="user-nobody")
+    assert res.status_code == 403 and "not a recognized human" in res.json()["detail"]
+    assert r["approval_id"] in pending_ids(client)
+
+
+def test_missing_approver_is_rejected(client):
+    aid = new_agent(client, [("protected_record", "delete")])
+    r = authorize(client, aid, "protected_record", "delete")
+    assert client.post(f"/approvals/{r['approval_id']}/approve").status_code == 422
+    assert r["approval_id"] in pending_ids(client)
+
+
+def test_approver_without_authority_is_rejected(client):
+    aid = new_agent(client, [("protected_record", "delete")])
+    r = authorize(client, aid, "protected_record", "delete")
+    # user-dev-01 is a real human but can't touch protected records
+    res = approve(client, r["approval_id"], approver="user-dev-01")
+    assert res.status_code == 403 and "exceeds" in res.json()["detail"]
+    assert r["approval_id"] in pending_ids(client)
+    # the right human can still approve it afterwards
+    assert approve(client, r["approval_id"], approver="user-mgr-01").status_code == 200
+
+
+def test_approval_records_who_approved(client):
+    aid = new_agent(client, [("protected_record", "delete")])
+    r = authorize(client, aid, "protected_record", "delete")
+    ok = approve(client, r["approval_id"]).json()
+    assert ok["approved_by"] == "user-mgr-01"
 
 
 # ---------- credential must fail when expired / revoked / replayed / mismatched ----------
