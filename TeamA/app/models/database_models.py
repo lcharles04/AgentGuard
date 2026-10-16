@@ -55,6 +55,7 @@ class ApprovalDB(Base):
     risk_level = Column(String, nullable=False)
     requested_at = Column(String, nullable=False)
     status = Column(String, default="pending")
+    decided_by = Column(String, nullable=True)  # which human approved/denied
 
 
 class CredentialDB(Base):
