@@ -13,9 +13,12 @@ function ShieldIcon({ className = "" }) {
   );
 }
 
+
 function Login({ onLogin }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [challengeToken, setChallengeToken] = useState("");
+  const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -25,16 +28,36 @@ function Login({ onLogin }) {
     setBusy(true);
 
     try {
-      const response = await fetch(`${API_URL}/login`, {
+      if (!challengeToken) {
+        const response = await fetch(`${API_URL}/login`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password }),
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.detail || "Login failed.");
+        }
+
+        setChallengeToken(data.challenge_token);
+        return;
+      }
+
+      const response = await fetch(`${API_URL}/verify-mfa`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({
+          challenge_token: challengeToken,
+          code,
+        }),
       });
 
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.detail || "Login failed.");
+        throw new Error(data.detail || "MFA verification failed.");
       }
 
       onLogin(data.access_token);
@@ -45,6 +68,12 @@ function Login({ onLogin }) {
     }
   }
 
+  function backToPassword() {
+    setChallengeToken("");
+    setCode("");
+    setError("");
+  }
+
   return (
     <main className="login-page">
       <section className="login-card">
@@ -53,34 +82,77 @@ function Login({ onLogin }) {
         </div>
         <p className="eyebrow">SECURITY MONITORING</p>
         <h1>AgentGuard</h1>
-        <p className="login-subtitle">Sign in to access the audit console.</p>
+        <p className="login-subtitle">
+          {challengeToken
+            ? "Enter the code from your authenticator app."
+            : "Sign in to access the audit console."}
+        </p>
 
         <form className="login-form" onSubmit={handleSubmit}>
-          <label htmlFor="username">Username</label>
-          <input
-            id="username"
-            autoComplete="username"
-            value={username}
-            onChange={(event) => setUsername(event.target.value)}
-            placeholder="Enter your username"
-            required
-          />
+          {!challengeToken ? (
+            <>
+              <label htmlFor="username">Username</label>
+              <input
+                id="username"
+                autoComplete="username"
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+                placeholder="Enter your username"
+                required
+              />
 
-          <label htmlFor="password">Password</label>
-          <input
-            id="password"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            placeholder="Enter your password"
-            required
-          />
+              <label htmlFor="password">Password</label>
+              <input
+                id="password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="Enter your password"
+                required
+              />
+            </>
+          ) : (
+            <>
+              <label htmlFor="mfa-code">Authenticator code</label>
+              <input
+                id="mfa-code"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                value={code}
+                onChange={(event) =>
+                  setCode(event.target.value.replace(/\D/g, "").slice(0, 6))
+                }
+                placeholder="Enter 6-digit code"
+                required
+                autoFocus
+              />
+              <button
+                className="details-button"
+                type="button"
+                onClick={backToPassword}
+                disabled={busy}
+              >
+                Back to sign in
+              </button>
+            </>
+          )}
 
-          {error && <p className="login-error" role="alert">{error}</p>}
+          {error && (
+            <p className="login-error" role="alert">
+              {error}
+            </p>
+          )}
 
           <button className="login-button" type="submit" disabled={busy}>
-            {busy ? "Signing in..." : "Sign In"}
+            {busy
+              ? "Please wait..."
+              : challengeToken
+                ? "Verify code"
+                : "Continue"}
           </button>
         </form>
 

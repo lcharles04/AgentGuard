@@ -8,3 +8,10 @@
 # Python cache
 __pycache__/
 *.pyc
+
+# Local configuration and backups
+.env
+.env.*
+!.env.example
+*.backupmfa-setup.png
+TeamB/audit-ui/mfa-setup.png
