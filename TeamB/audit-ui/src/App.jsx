@@ -1,8 +1,8 @@
-
 import { useEffect, useState } from "react";
 import "./App.css";
 
 const API_URL = "http://127.0.0.1:8001";
+const TOKEN_KEY = "agentguard_demo_token";
 
 function ShieldIcon({ className = "" }) {
   return (
@@ -13,20 +13,134 @@ function ShieldIcon({ className = "" }) {
   );
 }
 
+function Login({ onLogin }) {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setError("");
+    setBusy(true);
+
+    try {
+      const response = await fetch(`${API_URL}/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.detail || "Login failed.");
+      }
+
+      onLogin(data.access_token);
+    } catch (err) {
+      setError(err.message || "Unable to connect to the audit API.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="login-page">
+      <section className="login-card">
+        <div className="login-brand-icon">
+          <ShieldIcon />
+        </div>
+        <p className="eyebrow">SECURITY MONITORING</p>
+        <h1>AgentGuard</h1>
+        <p className="login-subtitle">Sign in to access the audit console.</p>
+
+        <form className="login-form" onSubmit={handleSubmit}>
+          <label htmlFor="username">Username</label>
+          <input
+            id="username"
+            autoComplete="username"
+            value={username}
+            onChange={(event) => setUsername(event.target.value)}
+            placeholder="Enter your username"
+            required
+          />
+
+          <label htmlFor="password">Password</label>
+          <input
+            id="password"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            placeholder="Enter your password"
+            required
+          />
+
+          {error && <p className="login-error" role="alert">{error}</p>}
+
+          <button className="login-button" type="submit" disabled={busy}>
+            {busy ? "Signing in..." : "Sign In"}
+          </button>
+        </form>
+
+        <p className="login-footer">Authorized demo users only</p>
+      </section>
+    </main>
+  );
+}
+
 function App() {
+  const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_KEY) || "");
   const [records, setRecords] = useState([]);
   const [decisionFilter, setDecisionFilter] = useState("ALL");
   const [search, setSearch] = useState("");
   const [selectedRecord, setSelectedRecord] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  function handleLogin(accessToken) {
+    sessionStorage.setItem(TOKEN_KEY, accessToken);
+    setToken(accessToken);
+  }
+
+  async function handleLogout() {
+    try {
+      if (token) {
+        await fetch(`${API_URL}/logout`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      }
+    } finally {
+      sessionStorage.removeItem(TOKEN_KEY);
+      setToken("");
+      setRecords([]);
+      setSelectedRecord(null);
+      setError("");
+    }
+  }
+
   useEffect(() => {
+    if (!token) return undefined;
+
     let active = true;
 
     async function loadRecords() {
+      setLoading(true);
+      setError("");
+
       try {
-        const response = await fetch(`${API_URL}/audit-records`);
+        const response = await fetch(`${API_URL}/audit-records`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+
+        if (response.status === 401) {
+          sessionStorage.removeItem(TOKEN_KEY);
+          if (active) setToken("");
+          return;
+        }
+
         if (!response.ok) throw new Error("API request failed");
 
         const data = await response.json();
@@ -48,7 +162,6 @@ function App() {
             authorization_timestamp: record.authorization_timestamp || "N/A",
             execution_timestamp: record.execution_timestamp || "N/A",
           })));
-          setError("");
         }
       } catch {
         if (active) {
@@ -61,7 +174,7 @@ function App() {
 
     loadRecords();
     return () => { active = false; };
-  }, []);
+  }, [token]);
 
   const filteredRecords = records.filter((record) => {
     const matchesDecision =
@@ -107,6 +220,10 @@ function App() {
     URL.revokeObjectURL(url);
   }
 
+  if (!token) {
+    return <Login onLogin={handleLogin} />;
+  }
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -120,7 +237,7 @@ function App() {
 
         <p className="nav-label">MONITORING</p>
         <div className="nav-item active">
-          <span className="nav-icon">▦</span> Audit Dashboard
+          <span className="nav-icon">◈</span> Audit Dashboard
         </div>
 
         <div className="sidebar-bottom">
@@ -133,7 +250,10 @@ function App() {
       <main className="main-content">
         <header className="topbar">
           <span>AgentGuard / Audit Dashboard</span>
-          <span className="environment">LOCAL DEMO</span>
+          <div className="topbar-actions">
+            <span className="environment">LOCAL DEMO</span>
+            <button className="logout-button" onClick={handleLogout}>Log out</button>
+          </div>
         </header>
 
         <section className="page-heading">
@@ -263,7 +383,7 @@ function App() {
                   <h2 id="details-title">Request Details</h2>
                 </div>
                 <button className="close-button" aria-label="Close details" onClick={() => setSelectedRecord(null)}>
-                  ✕
+                  ×
                 </button>
               </div>
 
