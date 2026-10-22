@@ -108,7 +108,23 @@ def ask_human(req, approval_id):
         f"{req.tool}.{req.action} {target}? (y/n) "
     )
 
-    return answer.strip().lower().startswith("y")
+    if answer.strip().lower() != "y":
+        return False
+
+    import getpass
+    import os
+    import secrets
+
+    entered_secret = getpass.getpass("Administrator secret: ")
+    expected_secret = os.getenv("AGENTGUARD_ADMIN_SECRET")
+
+    if not expected_secret or not secrets.compare_digest(
+        entered_secret, expected_secret
+    ):
+        print("Administrator authentication failed.")
+        return False
+
+    return True
 
 
 audit = TeamAuditAdapter(decisions=api)

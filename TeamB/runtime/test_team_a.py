@@ -13,6 +13,9 @@ import time
 from pathlib import Path
 
 import pytest
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 pytest.importorskip("fastapi")
 pytest.importorskip("sqlalchemy")
@@ -72,9 +75,19 @@ def records(tmp_path, monkeypatch):
 
 def make(base_url, perms=(), human=lambda req, aid: False):
     api = TeamAApi(base_url)
-    agent_id = api.register_agent("test-agent")
+    admin_secret = os.getenv("AGENTGUARD_ADMIN_SECRET")
+    if not admin_secret:
+        raise RuntimeError("AGENTGUARD_ADMIN_SECRET is not configured")
+
+    agent_id = api.register_agent(
+        "test-agent",
+        admin_secret=admin_secret
+    )
     for tool, action in perms:
-        api.assign_permission(agent_id, tool, action)
+        api.assign_permission(
+            agent_id, tool, action,
+            admin_secret=admin_secret
+        )
     audit = TeamAuditAdapter(decisions=api)
     agent = Agent(agent_id, RuleBasedPlanner(), TeamAAuthzClient(api),
                   CredentialCheckedTools(build_mock_registry(), api, agent_id),

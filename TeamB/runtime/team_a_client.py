@@ -44,13 +44,26 @@ class TeamAApi:
 
 
 
-    def _send(self, method, path, body=None, query=None):
+    def _send(self, method, path, body=None, query=None, admin_secret=None):
         url = self.base_url + path
         if query:
             url += "?" + urlencode(query)
 
         data = json.dumps(body).encode() if body is not None else None
         headers = {"Content-Type": "application/json"}
+
+        if admin_secret is not None:
+            admin_paths = (
+                path == "/agents/"
+                or path == "/permissions/assign"
+                or (
+                    path.startswith("/approvals/")
+                    and path.endswith(("/approve", "/deny"))
+                )
+            )
+            if not admin_paths:
+                raise TeamAError("Administrator credentials are not allowed for this endpoint.")
+            headers["X-Admin-Secret"] = admin_secret
 
         if path in ("/authorize", "/credentials/validate"):
             agent_id = (body.get("agent_id") if isinstance(body, dict) else None) if path == "/authorize" else (query.get("agent_id") if query else None)
@@ -93,12 +106,21 @@ class TeamAApi:
     def health(self):
         return self._send("GET", "/health")
 
-    def register_agent(self, name, description=""):
-        return self._send("POST", "/agents/", {"name": name, "description": description})["agent_id"]
+    def register_agent(self, name, description="", *, admin_secret):
+        return self._send(
+            "POST",
+            "/agents/",
+            {"name": name, "description": description},
+            admin_secret=admin_secret
+        )["agent_id"]
 
-    def assign_permission(self, agent_id, resource, action):
-        return self._send("POST", "/permissions/assign",
-                          {"agent_id": agent_id, "resource": resource, "action": action})
+    def assign_permission(self, agent_id, resource, action, *, admin_secret):
+        return self._send(
+            "POST",
+            "/permissions/assign",
+            {"agent_id": agent_id, "resource": resource, "action": action},
+            admin_secret=admin_secret
+        )
 
     def register_resource(self, name, resource_type="tool"):
         """Registers a resource. Returns False if it already exists."""
@@ -114,11 +136,19 @@ class TeamAApi:
         return self._send("POST", "/authorize", {"agent_id": agent_id, "resource": resource,
                                                  "action": action, "context": context or {}})
 
-    def approve(self, approval_id):
-        return self._send("POST", f"/approvals/{quote(approval_id)}/approve")
+    def approve(self, approval_id, admin_secret):
+        return self._send(
+            "POST",
+            f"/approvals/{quote(approval_id)}/approve",
+            admin_secret=admin_secret
+        )
 
-    def deny(self, approval_id):
-        return self._send("POST", f"/approvals/{quote(approval_id)}/deny")
+    def deny(self, approval_id, admin_secret):
+        return self._send(
+            "POST",
+            f"/approvals/{quote(approval_id)}/deny",
+            admin_secret=admin_secret
+        )
 
     def validate(self, credential_id, resource, action, agent_id):
         return self._send(
@@ -209,9 +239,13 @@ class TeamAApprovalHandler:
             return False
         try:
             if not self.ask_human(req, approval_id):
-                self.api.deny(approval_id)
-                return self._record(req, approval_id, False, "denied by human")
-            r = self.api.approve(approval_id)
+                return self._record(req, approval_id, False, "not approved by human")
+
+            admin_secret = os.getenv("AGENTGUARD_ADMIN_SECRET")
+            if not admin_secret:
+                return self._record(req, approval_id, False, "administrator credentials unavailable")
+
+            r = self.api.approve(approval_id, admin_secret)
         except TeamAError:
             return self._record(req, approval_id, False, "approval failed (Team A error)")
         if r.get("status") != "approved" or not r.get("credential_id"):
