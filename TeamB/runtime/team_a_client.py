@@ -1,15 +1,13 @@
-"""Connects the Team B runtime to Team A's live API (TeamA/app/main.py).
 
-Flow for every tool call:
-  1. POST /authorize            -> ALLOW (credential), DENY, or REQUIRE_APPROVAL (approval_id)
-  2. REQUIRE_APPROVAL           -> a human decides -> POST /approvals/{id}/approve or /deny
-  3. Right before the tool runs -> POST /credentials/validate
-Each credential is used once. Any network or HTTP error fails closed (DENY).
+"""Connects the Team B runtime to Team A's live API.
 
-Resource naming: the runtime's tool name is sent as Team A's "resource".
-So a permission looks like "mock_files:read", and Team A must have a resource
-named "mock_files" registered (POST /resources). setup_runtime_resources() does that.
+Flow:
+1. Send authorization requests to Team A.
+2. Handle approval requests when required.
+3. Validate credentials before executing tools.
+4. Fail closed if authorization or validation fails.
 """
+
 import json
 from datetime import datetime
 from urllib.error import HTTPError, URLError
@@ -20,7 +18,6 @@ from authz_client import ALLOW, DENY, REQUIRE_APPROVAL, AuthzRequest, AuthzRespo
 
 TIMEOUT = 5
 
-# the registered human (in Team A's human_permissions) who answers approval prompts
 DEFAULT_APPROVER_ID = "user-mgr-01"
 
 
@@ -29,71 +26,134 @@ class TeamAError(Exception):
 
 
 class TeamAApi:
-    """Thin HTTP wrapper around Team A's endpoints. Standard library only."""
+    """HTTP client for Team A's API."""
 
     def __init__(self, base_url="http://127.0.0.1:8000"):
         self.base_url = base_url.rstrip("/")
-        self.credentials = {}  # (agent_id, tool, action) -> credential_id
-        self.approvals = {}    # (agent_id, tool, action) -> approval_id
-        self.details = {}      # (agent_id, tool, action) -> fields for the audit trail
+        self.credentials = {}
+        self.approvals = {}
+        self.details = {}
 
     def lookup(self, agent_id, tool, action):
-        """Team A's latest decision details, read by TeamAuditAdapter."""
         return self.details.get((agent_id, tool, action))
 
     def _send(self, method, path, body=None, query=None):
         url = self.base_url + path
+
         if query:
             url += "?" + urlencode(query)
+
         data = json.dumps(body).encode() if body is not None else None
-        req = Request(url, data=data, method=method,
-                      headers={"Content-Type": "application/json"})
+
+        req = Request(
+            url,
+            data=data,
+            method=method,
+            headers={"Content-Type": "application/json"},
+        )
+
         try:
-            with urlopen(req, timeout=TIMEOUT) as r:
-                return json.loads(r.read().decode())
-        except HTTPError as e:
-            detail = e.read().decode(errors="replace")
-            raise TeamAError(f"HTTP {e.code} on {path}: {detail}") from e
-        except (URLError, OSError) as e:
-            raise TeamAError(f"Team A API unreachable at {self.base_url}: {e}") from e
+            with urlopen(req, timeout=TIMEOUT) as response:
+                return json.loads(response.read().decode())
+
+        except HTTPError as error:
+            detail = error.read().decode(errors="replace")
+            raise TeamAError(
+                f"HTTP {error.code} on {path}: {detail}"
+            ) from error
+
+        except (URLError, OSError) as error:
+            raise TeamAError(
+                f"Team A API unreachable at {self.base_url}: {error}"
+            ) from error
 
     def health(self):
         return self._send("GET", "/health")
 
     def register_agent(self, name, description=""):
-        return self._send("POST", "/agents/", {"name": name, "description": description})["agent_id"]
+        result = self._send(
+            "POST",
+            "/agents/",
+            {"name": name, "description": description},
+        )
+        return result["agent_id"]
 
     def assign_permission(self, agent_id, resource, action):
-        return self._send("POST", "/permissions/assign",
-                          {"agent_id": agent_id, "resource": resource, "action": action})
+        return self._send(
+            "POST",
+            "/permissions/assign",
+            {
+                "agent_id": agent_id,
+                "resource": resource,
+                "action": action,
+            },
+        )
 
-    def register_resource(self, name, resource_type="tool"):
-        """Registers a resource. Returns False if it already exists."""
+    def register_resource(self, name, resource_type="resource"):
+        """Register a resource; return False if it already exists."""
         try:
-            self._send("POST", "/resources", {"name": name, "resource_type": resource_type})
+            self._send(
+                "POST",
+                "/resources",
+                {
+                    "name": name,
+                    "resource_type": resource_type,
+                },
+            )
             return True
-        except TeamAError as e:
-            if "already exists" in str(e):
+
+        except TeamAError as error:
+            if "already exists" in str(error).lower():
                 return False
             raise
 
     def authorize(self, agent_id, resource, action, context=None):
-        return self._send("POST", "/authorize", {"agent_id": agent_id, "resource": resource,
-                                                 "action": action, "context": context or {}})
+        return self._send(
+            "POST",
+            "/authorize",
+            {
+                "agent_id": agent_id,
+                "resource": resource,
+                "action": action,
+                "context": context or {},
+            },
+        )
 
     def approve(self, approval_id, approver_id=DEFAULT_APPROVER_ID):
-        return self._send("POST", f"/approvals/{quote(approval_id)}/approve",
-                          query={"approver_id": approver_id})
+        return self._send(
+            "POST",
+            f"/approvals/{quote(approval_id)}/approve",
+            query={"approver_id": approver_id},
+        )
 
     def deny(self, approval_id, approver_id=DEFAULT_APPROVER_ID):
-        return self._send("POST", f"/approvals/{quote(approval_id)}/deny",
-                          query={"approver_id": approver_id})
+        return self._send(
+            "POST",
+            f"/approvals/{quote(approval_id)}/deny",
+            query={"approver_id": approver_id},
+        )
 
-    def validate(self, credential_id, resource, action, agent_id=None):
-        query = {"credential_id": credential_id, "resource": resource, "action": action}
+    def validate(
+        self,
+        credential_id,
+        resource,
+        action,
+        agent_id=None,
+    ):
+        query = {
+            "credential_id": credential_id,
+            "resource": resource,
+            "action": action,
+        }
+
         if agent_id is not None:
-            query["agent_id"] = agent_id  # Team A rejects a credential issued to someone else
-        return self._send("POST", "/credentials/validate", query=query)
+            query["agent_id"] = agent_id
+
+        return self._send(
+            "POST",
+            "/credentials/validate",
+            query=query,
+        )
 
 
 def _ts(iso):
@@ -104,94 +164,161 @@ def _ts(iso):
 
 
 class TeamAAuthzClient:
-    """Drop-in replacement for MockAuthzClient. agent.py does not change."""
+    """Authorization client backed by Team A."""
 
     def __init__(self, api: TeamAApi):
         self.api = api
 
     def authorize(self, req: AuthzRequest) -> AuthzResponse:
         key = (req.agent_id, req.tool, req.action)
-        try:
-            r = self.api.authorize(req.agent_id, req.tool, req.action, {"params": req.params})
-        except TeamAError as e:
-            self.api.details[key] = {"risk": "UNKNOWN", "reason": f"fail closed: {e}",
-                                     "approval": "N/A",
-                                     "authorized_at": datetime.now().isoformat()}
-            return AuthzResponse(DENY, f"fail closed: {e}")
 
-        decision = r.get("decision")
-        team_a_reason = r.get("reason", "")
-        reason = f"{team_a_reason} [risk={r.get('risk_level', 'UNKNOWN')}]"
+        try:
+            result = self.api.authorize(
+                req.agent_id,
+                req.tool,
+                req.action,
+                {"params": req.params},
+            )
+
+        except TeamAError as error:
+            self.api.details[key] = {
+                "risk": "UNKNOWN",
+                "reason": f"fail closed: {error}",
+                "approval": "N/A",
+                "authorized_at": datetime.now().isoformat(),
+            }
+            return AuthzResponse(DENY, f"fail closed: {error}")
+
+        decision = result.get("decision")
+        team_a_reason = result.get("reason", "")
+        reason = (
+            f"{team_a_reason} "
+            f"[risk={result.get('risk_level', 'UNKNOWN')}]"
+        )
+
         self.api.details[key] = {
-            "risk": r.get("risk_level", "UNKNOWN"),
+            "risk": result.get("risk_level", "UNKNOWN"),
             "reason": team_a_reason,
-            "delegator": "delegated by a human" if "delegated" in team_a_reason.lower()
-                         and decision != DENY else "N/A",
-            "approval": (f"pending ({r['approval_id']})" if decision == REQUIRE_APPROVAL
-                         and r.get("approval_id") else "not required"),
+            "delegator": (
+                "delegated by a human"
+                if "delegated" in team_a_reason.lower()
+                and decision != DENY
+                else "N/A"
+            ),
+            "approval": (
+                f"pending ({result['approval_id']})"
+                if decision == REQUIRE_APPROVAL
+                and result.get("approval_id")
+                else "not required"
+            ),
             "authorized_at": datetime.now().isoformat(),
         }
 
-        if decision == ALLOW and r.get("credential_id"):
-            self.api.credentials[key] = r["credential_id"]
-            return AuthzResponse(ALLOW, f"{reason} [credential={r['credential_id']}]",
-                                 credential=r["credential_id"], expires_at=_ts(r.get("expires_at")))
-        if decision == REQUIRE_APPROVAL and r.get("approval_id"):
-            self.api.approvals[key] = r["approval_id"]
-            return AuthzResponse(REQUIRE_APPROVAL, f"{reason} [approval={r['approval_id']}]")
+        if decision == ALLOW and result.get("credential_id"):
+            credential = result["credential_id"]
+            self.api.credentials[key] = credential
+
+            return AuthzResponse(
+                ALLOW,
+                f"{reason} [credential={credential}]",
+                credential=credential,
+                expires_at=_ts(result.get("expires_at")),
+            )
+
+        if decision == REQUIRE_APPROVAL and result.get("approval_id"):
+            self.api.approvals[key] = result["approval_id"]
+
+            return AuthzResponse(
+                REQUIRE_APPROVAL,
+                f"{reason} [approval={result['approval_id']}]",
+            )
+
         if decision == DENY:
             return AuthzResponse(DENY, reason)
-        return AuthzResponse(DENY, f"fail closed: unexpected response from Team A: {r}")
+
+        return AuthzResponse(
+            DENY,
+            f"fail closed: unexpected response from Team A: {result}",
+        )
 
 
 class TeamAApprovalHandler:
-    """Asks a human, then records the answer in Team A's approval workflow.
+    """Handles human approval decisions through Team A."""
 
-    ask_human(req, approval_id) -> bool. In the demo it prompts in the terminal.
-    approver_id is the registered human whose answer gets sent to Team A.
-    """
-
-    def __init__(self, api: TeamAApi, ask_human, audit=None, approver_id=DEFAULT_APPROVER_ID):
+    def __init__(
+        self,
+        api: TeamAApi,
+        ask_human,
+        audit=None,
+        approver_id=DEFAULT_APPROVER_ID,
+    ):
         self.api = api
         self.ask_human = ask_human
-        self.audit = audit  # optional TeamAuditAdapter, logs human denials
+        self.audit = audit
         self.approver_id = approver_id
 
     def _record(self, req, approval_id, approved, text):
         key = (req.agent_id, req.tool, req.action)
-        self.api.details.setdefault(key, {})["approval"] = f"{text} ({approval_id})"
+
+        self.api.details.setdefault(key, {})["approval"] = (
+            f"{text} ({approval_id})"
+        )
+
         if self.audit is not None:
             target = req.params.get("path") or req.params.get("to") or ""
-            self.audit.append(agent_id=req.agent_id, event="approval_decision",
-                              tool=req.tool, action=req.action, resource=str(target),
-                              approved=approved)
+
+            self.audit.append(
+                agent_id=req.agent_id,
+                event="approval_decision",
+                tool=req.tool,
+                action=req.action,
+                resource=str(target),
+                approved=approved,
+            )
+
         return approved
 
     def __call__(self, req: AuthzRequest) -> bool:
         key = (req.agent_id, req.tool, req.action)
         approval_id = self.api.approvals.pop(key, None)
+
         if approval_id is None:
             return False
+
         try:
             if not self.ask_human(req, approval_id):
                 self.api.deny(approval_id, self.approver_id)
-                return self._record(req, approval_id, False, "denied by human")
-            r = self.api.approve(approval_id, self.approver_id)
+                return self._record(
+                    req, approval_id, False, "denied by human"
+                )
+
+            result = self.api.approve(
+                approval_id,
+                self.approver_id,
+            )
+
         except TeamAError:
-            return self._record(req, approval_id, False, "approval failed (Team A error)")
-        if r.get("status") != "approved" or not r.get("credential_id"):
-            return self._record(req, approval_id, False, "approval failed")
-        self.api.credentials[key] = r["credential_id"]
-        return self._record(req, approval_id, True, "approved by human")
+            return self._record(
+                req, approval_id, False, "approval failed (Team A error)"
+            )
+
+        if (
+            result.get("status") != "approved"
+            or not result.get("credential_id")
+        ):
+            return self._record(
+                req, approval_id, False, "approval failed"
+            )
+
+        self.api.credentials[key] = result["credential_id"]
+
+        return self._record(
+            req, approval_id, True, "approved by human"
+        )
 
 
 class CredentialCheckedTools:
-    """Wraps the tool registry. A tool only runs if Team A says its credential is valid.
-
-    Credentials are single use: they are removed after one attempt, and Team A
-    also burns them server-side, so a copied credential can't be replayed.
-    A failed check raises, so agent.py logs it as tool_error in the audit trail.
-    """
+    """Validate Team A credentials before executing a tool."""
 
     def __init__(self, tools, api: TeamAApi, agent_id):
         self.tools = tools
@@ -199,19 +326,48 @@ class CredentialCheckedTools:
         self.agent_id = agent_id
 
     def execute(self, tool, action, params):
-        cred = self.api.credentials.pop((self.agent_id, tool, action), None)
-        if cred is None:
-            raise PermissionError(f"no Team A credential for {tool}:{action}")
-        r = self.api.validate(cred, tool, action, self.agent_id)
-        if not r.get("valid"):
-            raise PermissionError(f"Team A rejected credential {cred}: {r.get('reason')}")
+        key = (self.agent_id, tool, action)
+        credential = self.api.credentials.pop(key, None)
+
+        if credential is None:
+            raise PermissionError(
+                f"no Team A credential for {tool}:{action}"
+            )
+
+        result = self.api.validate(
+            credential,
+            tool,
+            action,
+            self.agent_id,
+        )
+
+        if not result.get("valid"):
+            raise PermissionError(
+                f"Team A rejected credential {credential}: "
+                f"{result.get('reason')}"
+            )
+
         return self.tools.execute(tool, action, params)
 
 
-RUNTIME_RESOURCES = ["mock_files", "mock_email"]
+# Resources Team A's lead provided.
+RUNTIME_RESOURCES = [
+    "documents",
+    "public_file",
+    "reports",
+    "research_notes",
+    "company_email",
+    "contacts",
+    "email_drafts",
+    "email_history",
+    "protected_record",
+    "records_archive",
+    "mock_files",
+    "mock_email",
+]
 
 
 def setup_runtime_resources(api: TeamAApi):
-    """Registers the resources used by the runtime."""
+    """Register the resources used by the runtime."""
     for name in RUNTIME_RESOURCES:
         api.register_resource(name, "resource")
