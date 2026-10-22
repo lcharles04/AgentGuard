@@ -8,3 +8,8 @@
 # Python cache
 __pycache__/
 *.pyc
+
+# Secret environment files
+.env
+.env.*
+!.env.example

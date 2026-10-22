@@ -1,4 +1,6 @@
 import os
+from dotenv import load_dotenv
+load_dotenv()
 from google import genai
 
 from agent import Agent
@@ -57,7 +59,7 @@ print("Asking Gemini to generate the authorization request...")
 
 try:
     response = client.models.generate_content(
-        model="gemini-3.5-flash",
+        model="gemini-3.8-flash",
         contents=prompt
     )
 
@@ -66,7 +68,8 @@ try:
     print("Gemini generated request:")
     print(task)
 
-except Exception:
+except Exception as e:
+    print("Gemini error:", type(e).__name__, str(e))
     print("Gemini temporarily unavailable.")
     print("Using a demo request.")
 

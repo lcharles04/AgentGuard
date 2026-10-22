@@ -8,11 +8,14 @@ from TeamA.database import get_connection
 router = APIRouter(prefix="/authorize", tags=["Authorization"])
 
 
+from pydantic import BaseModel, Field
+from typing import Optional
+
 class AuthorizationRequest(BaseModel):
     agent_id: str
     action: str
     resource: str
-    context: Optional[dict] = {}
+    context: dict = Field(default_factory=dict)
 
 
 class AuthorizationResponse(BaseModel):

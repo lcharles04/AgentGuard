@@ -11,6 +11,10 @@ So a permission looks like "mock_files:read", and Team A must have a resource
 named "mock_files" registered (POST /resources). setup_runtime_resources() does that.
 """
 import json
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
 from datetime import datetime
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
@@ -38,13 +42,30 @@ class TeamAApi:
         """Team A's latest decision details, read by TeamAuditAdapter."""
         return self.details.get((agent_id, tool, action))
 
+    
     def _send(self, method, path, body=None, query=None):
         url = self.base_url + path
         if query:
             url += "?" + urlencode(query)
+
         data = json.dumps(body).encode() if body is not None else None
-        req = Request(url, data=data, method=method,
-                      headers={"Content-Type": "application/json"})
+        headers = {"Content-Type": "application/json"}
+
+        if path == "/authorize":
+            runtime_secret = os.getenv("AGENTGUARD_RUNTIME_SECRET")
+
+            if not runtime_secret:
+                raise TeamAError("Runtime authentication secret is missing.")
+
+            headers["X-Runtime-Secret"] = runtime_secret
+
+        req = Request(
+            url,
+            data=data,
+            method=method,
+            headers=headers
+        )
+
         try:
             with urlopen(req, timeout=TIMEOUT) as r:
                 return json.loads(r.read().decode())
@@ -52,7 +73,10 @@ class TeamAApi:
             detail = e.read().decode(errors="replace")
             raise TeamAError(f"HTTP {e.code} on {path}: {detail}") from e
         except (URLError, OSError) as e:
-            raise TeamAError(f"Team A API unreachable at {self.base_url}: {e}") from e
+            raise TeamAError(
+                f"Team A API unreachable at {self.base_url}: {e}"
+            ) from e
+
 
     def health(self):
         return self._send("GET", "/health")

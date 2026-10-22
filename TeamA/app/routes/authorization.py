@@ -1,9 +1,16 @@
 
 from datetime import datetime, timedelta
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+RUNTIME_SECRET = os.getenv("AGENTGUARD_RUNTIME_SECRET")
+TRUSTED_AGENT_ID = os.getenv("AGENTGUARD_TRUSTED_AGENT_ID")
 
 import uuid
 
-from fastapi import APIRouter, Depends
+import secrets
+from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 
 from TeamA.app.database import get_db
@@ -55,8 +62,33 @@ def check_delegation(
 @router.post("", response_model=AuthorizationResponse)
 def authorize(
     request: AuthorizationRequest,
+    x_runtime_secret: str | None = Header(default=None),
     db: Session = Depends(get_db)
 ):
+    # Verify that the request comes from the trusted runtime.
+    if (
+        not RUNTIME_SECRET
+        or not x_runtime_secret
+        or not secrets.compare_digest(x_runtime_secret, RUNTIME_SECRET)
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Unauthorized runtime: invalid or missing authentication."
+        )
+
+        # Verify that the authenticated runtime represents this agent.
+    if not TRUSTED_AGENT_ID:
+        raise HTTPException(
+            status_code=503,
+            detail="Trusted agent identity is not configured."
+        )
+
+    if not secrets.compare_digest(request.agent_id, TRUSTED_AGENT_ID):
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied: Agent identity mismatch."
+        )    
+
     # 1. Validate agent exists in database
     agent = db.query(AgentDB).filter(
         AgentDB.agent_id == request.agent_id
