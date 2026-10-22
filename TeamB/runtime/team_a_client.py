@@ -42,7 +42,8 @@ class TeamAApi:
         """Team A's latest decision details, read by TeamAuditAdapter."""
         return self.details.get((agent_id, tool, action))
 
-    
+
+
     def _send(self, method, path, body=None, query=None):
         url = self.base_url + path
         if query:
@@ -51,11 +52,21 @@ class TeamAApi:
         data = json.dumps(body).encode() if body is not None else None
         headers = {"Content-Type": "application/json"}
 
-        if path == "/authorize":
-            runtime_secret = os.getenv("AGENTGUARD_RUNTIME_SECRET")
+        if path in ("/authorize", "/credentials/validate"):
+            agent_id = (body.get("agent_id") if isinstance(body, dict) else None) if path == "/authorize" else (query.get("agent_id") if query else None)
+
+            agent_secrets = {
+                os.getenv("AGENTGUARD_TRUSTED_AGENT_ID"): os.getenv("AGENTGUARD_RUNTIME_SECRET"),
+                "agent-280fc6c2": os.getenv("AGENTGUARD_EMAIL_AGENT_SECRET"),
+                "agent-d6456cfa": os.getenv("AGENTGUARD_RECORDS_AGENT_SECRET"),
+            }
+
+            runtime_secret = agent_secrets.get(agent_id)
 
             if not runtime_secret:
-                raise TeamAError("Runtime authentication secret is missing.")
+                raise TeamAError(
+                    "Agent authentication secret is missing or agent is unknown."
+                )
 
             headers["X-Runtime-Secret"] = runtime_secret
 
@@ -76,6 +87,7 @@ class TeamAApi:
             raise TeamAError(
                 f"Team A API unreachable at {self.base_url}: {e}"
             ) from e
+
 
 
     def health(self):
@@ -108,9 +120,17 @@ class TeamAApi:
     def deny(self, approval_id):
         return self._send("POST", f"/approvals/{quote(approval_id)}/deny")
 
-    def validate(self, credential_id, resource, action):
-        return self._send("POST", "/credentials/validate",
-                          query={"credential_id": credential_id, "resource": resource, "action": action})
+    def validate(self, credential_id, resource, action, agent_id):
+        return self._send(
+            "POST",
+            "/credentials/validate",
+            query={
+                "credential_id": credential_id,
+                "resource": resource,
+                "action": action,
+                "agent_id": agent_id
+            }
+        )
 
 
 def _ts(iso):
@@ -216,7 +236,7 @@ class CredentialCheckedTools:
         cred = self.api.credentials.pop((self.agent_id, tool, action), None)
         if cred is None:
             raise PermissionError(f"no Team A credential for {tool}:{action}")
-        r = self.api.validate(cred, tool, action)
+        r = self.api.validate(cred, tool, action, self.agent_id)
         if not r.get("valid"):
             raise PermissionError(f"Team A rejected credential {cred}: {r.get('reason')}")
         return self.tools.execute(tool, action, params)

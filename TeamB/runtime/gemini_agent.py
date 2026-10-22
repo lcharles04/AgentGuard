@@ -13,7 +13,7 @@ from team_a_client import (
     setup_runtime_resources,
 )
 from team_audit_adapter import TeamAuditAdapter
-from tools import build_mock_registry
+from tools import build_mock_registry, build_real_registry
 
 
 print("Starting Gemini...")
@@ -48,7 +48,9 @@ Return ONLY this JSON format:
 {
   "resource": "public_file",
   "action": "read",
-  "context": {}
+  "params": {
+    "path": "research_test.txt"
+  }
 }
 
 Do not include agent_id.
@@ -77,7 +79,9 @@ except Exception as e:
 {
   "resource": "public_file",
   "action": "read",
-  "context": {}
+  "params": {
+    "path": "research_test.txt"
+  }
 }
 """
 
@@ -114,10 +118,10 @@ worker = Agent(
     RuleBasedPlanner(),
     TeamAAuthzClient(api),
     CredentialCheckedTools(
-        build_mock_registry(),
-        api,
-        agent_id
-    ),
+    build_real_registry(),
+    api,
+    agent_id
+),
     audit,
     TeamAApprovalHandler(
         api,

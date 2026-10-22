@@ -7,6 +7,12 @@ load_dotenv()
 RUNTIME_SECRET = os.getenv("AGENTGUARD_RUNTIME_SECRET")
 TRUSTED_AGENT_ID = os.getenv("AGENTGUARD_TRUSTED_AGENT_ID")
 
+AGENT_SECRETS = {
+    TRUSTED_AGENT_ID: RUNTIME_SECRET,
+    "agent-280fc6c2": os.getenv("AGENTGUARD_EMAIL_AGENT_SECRET"),
+    "agent-d6456cfa": os.getenv("AGENTGUARD_RECORDS_AGENT_SECRET"),
+}
+
 import uuid
 
 import secrets
@@ -65,29 +71,18 @@ def authorize(
     x_runtime_secret: str | None = Header(default=None),
     db: Session = Depends(get_db)
 ):
-    # Verify that the request comes from the trusted runtime.
+        # Verify the requesting agent's authentication secret.
+    expected_secret = AGENT_SECRETS.get(request.agent_id)
+
     if (
-        not RUNTIME_SECRET
+        not expected_secret
         or not x_runtime_secret
-        or not secrets.compare_digest(x_runtime_secret, RUNTIME_SECRET)
+        or not secrets.compare_digest(x_runtime_secret, expected_secret)
     ):
         raise HTTPException(
             status_code=401,
-            detail="Unauthorized runtime: invalid or missing authentication."
+            detail="Unauthorized agent: invalid or missing authentication."
         )
-
-        # Verify that the authenticated runtime represents this agent.
-    if not TRUSTED_AGENT_ID:
-        raise HTTPException(
-            status_code=503,
-            detail="Trusted agent identity is not configured."
-        )
-
-    if not secrets.compare_digest(request.agent_id, TRUSTED_AGENT_ID):
-        raise HTTPException(
-            status_code=403,
-            detail="Access denied: Agent identity mismatch."
-        )    
 
     # 1. Validate agent exists in database
     agent = db.query(AgentDB).filter(
@@ -120,10 +115,23 @@ def authorize(
 
     permission_value = f"{request.resource}:{request.action}"
 
-    # 3. Classify risk
+    # 3. Evaluate recent activity using trusted database records
+    five_minutes_ago = datetime.now() - timedelta(minutes=5)
+
+    recent_credentials = db.query(CredentialDB).filter(
+        CredentialDB.agent_id == request.agent_id,
+        CredentialDB.issued_at >= five_minutes_ago.isoformat()
+    ).count()
+
+    trusted_context = {
+        "verified_unusual_activity": recent_credentials >= 5
+    }
+
+    # Classify risk using server-verified context
     risk_level = classify_risk(
         request.resource,
-        request.action
+        request.action,
+        trusted_context
     )
 
     # 4. Check direct database permission

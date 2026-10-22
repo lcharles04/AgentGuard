@@ -1,0 +1,1 @@
+AgentGuard test document: ResearchAgent can read this file after successful authorization and credential validation.

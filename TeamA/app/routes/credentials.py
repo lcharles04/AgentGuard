@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Header
 from datetime import datetime
 from sqlalchemy.orm import Session
 
@@ -7,6 +7,29 @@ from TeamA.app.models.database_models import CredentialDB
 
 router = APIRouter(prefix="/credentials", tags=["Credentials"])
 
+def verify_credential_access(
+    x_runtime_secret: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    from TeamA.app.routes.authorization import AGENT_SECRETS
+    import secrets
+
+    if not x_runtime_secret:
+        raise HTTPException(
+            status_code=401,
+            detail="Missing authentication secret."
+        )
+
+    for agent_id, agent_secret in AGENT_SECRETS.items():
+        if agent_secret and secrets.compare_digest(
+            x_runtime_secret, agent_secret
+        ):
+            return agent_id
+
+    raise HTTPException(
+        status_code=401,
+        detail="Invalid authentication secret."
+    )
 
 def is_expired(cred: CredentialDB) -> bool:
     return datetime.now() > datetime.fromisoformat(cred.expires_at)
@@ -15,7 +38,8 @@ def is_expired(cred: CredentialDB) -> bool:
 @router.get("/{credential_id}")
 def get_credential(
     credential_id: str,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    authenticated: str = Depends(verify_credential_access)
 ):
     cred = db.query(CredentialDB).filter(
         CredentialDB.credential_id == credential_id
@@ -25,6 +49,12 @@ def get_credential(
         raise HTTPException(
             status_code=404,
             detail="Credential not found"
+        )
+
+    if cred.agent_id != authenticated:
+        raise HTTPException(
+            status_code=403,
+            detail="You cannot access another agent's credential."
         )
 
     expired = is_expired(cred)
@@ -45,7 +75,8 @@ def get_credential(
 @router.post("/{credential_id}/revoke")
 def revoke_credential(
     credential_id: str,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    authenticated: str = Depends(verify_credential_access)
 ):
     cred = db.query(CredentialDB).filter(
         CredentialDB.credential_id == credential_id
@@ -56,6 +87,12 @@ def revoke_credential(
             status_code=404,
             detail="Credential not found"
         )
+
+    if cred.agent_id != authenticated:
+        raise HTTPException(
+        status_code=403,
+        detail="You cannot revoke another agent's credential."
+    )
 
     cred.revoked = 1
     db.commit()
@@ -71,7 +108,8 @@ def validate_credential(
     credential_id: str,
     resource: str,
     action: str,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    authenticated: str = Depends(verify_credential_access)
 ):
     cred = db.query(CredentialDB).filter(
         CredentialDB.credential_id == credential_id
@@ -81,6 +119,12 @@ def validate_credential(
         return {
             "valid": False,
             "reason": "credential not found"
+        }
+
+    if cred.agent_id != authenticated:
+        return {
+            "valid": False,
+            "reason": "credential does not belong to authenticated agent"
         }
 
     if bool(cred.revoked):

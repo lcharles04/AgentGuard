@@ -24,10 +24,20 @@ MEDIUM_RISK_ACTIONS = {"write", "update", "assign", "send", "create"}
 HIGH_RISK_ACTIONS = {"delete", "remove", "revoke", "drop"}
 
 # resources that are sensitive no matter what you're doing to them
-SENSITIVE_RESOURCES = {"credentials", "payments", "admin", "users"}
+SENSITIVE_RESOURCES = {
+    "credentials",
+    "payments",
+    "admin",
+    "users",
+    "protected_record",
+    "records_archive",
+}
 
-
-def classify_risk(resource: str, action: str) -> RiskLevel:
+def classify_risk(
+    resource: str,
+    action: str,
+    context: dict | None = None
+) -> RiskLevel:
     """Return the risk level for a given resource/action pair."""
     action = action.lower().strip()
     resource = resource.lower().strip()
@@ -45,5 +55,10 @@ def classify_risk(resource: str, action: str) -> RiskLevel:
     # sensitive resource bumps a LOW up to MEDIUM even for a "read"
     if resource in SENSITIVE_RESOURCES and level == RiskLevel.LOW:
         level = RiskLevel.MEDIUM
+
+        # Only use context verified by trusted server-side code.
+    # Do not pass Gemini-generated context into this parameter.
+    if context and context.get("verified_unusual_activity") is True:
+        level = RiskLevel.HIGH
 
     return level
