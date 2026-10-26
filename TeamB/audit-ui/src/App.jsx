@@ -3,16 +3,72 @@ import "./App.css";
 
 const API_URL = "http://127.0.0.1:8001";
 const TOKEN_KEY = "agentguard_demo_token";
+const RECORDS_PER_PAGE = 10;
+
+const AVAILABLE_ROLES = [
+  {
+    name: "Read-only",
+    description: "View permitted information and resources without changing them.",
+    permissions: ["Read"],
+  },
+  {
+    name: "Modify",
+    description: "View and modify permitted information and resources.",
+    permissions: ["Read", "Update"],
+  },
+  {
+    name: "Admin",
+    description:
+      "Perform administrative operations, including deletion, where explicitly authorized.",
+    permissions: ["Read", "Update", "Delete"],
+  },
+];
+
+const AGENTS = [
+  {
+    id: "agent-94867970",
+    name: "ResearchAgent",
+    description: "Agent for research-related tasks.",
+    category: "Research",
+  },
+  {
+    id: "agent-280fc6c2",
+    name: "EmailAgent",
+    description: "Agent for email-related tasks.",
+    category: "Communication",
+  },
+  {
+    id: "agent-d6456cfa",
+    name: "RecordsAgent",
+    description: "Agent for records-related tasks.",
+    category: "Records",
+  },
+];
 
 function ShieldIcon({ className = "" }) {
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d="M12 2.5 20 5.5V11c0 5.2-3.4 8.6-8 10.5C7.4 19.6 4 16.2 4 11V5.5L12 2.5Z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-      <path d="m8.5 11.5 2.2 2.2 4.8-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M12 2.5 20 5.5V11c0 5.2-3.4 8.6-8 10.5C7.4 19.6 4 16.2 4 11V5.5L12 2.5Z"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <path
+        d="m8.5 11.5 2.2 2.2 4.8-5"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
-
 
 function Login({ onLogin }) {
   const [username, setUsername] = useState("");
@@ -80,8 +136,10 @@ function Login({ onLogin }) {
         <div className="login-brand-icon">
           <ShieldIcon />
         </div>
+
         <p className="eyebrow">SECURITY MONITORING</p>
         <h1>AgentGuard</h1>
+
         <p className="login-subtitle">
           {challengeToken
             ? "Enter the code from your authenticator app."
@@ -130,6 +188,7 @@ function Login({ onLogin }) {
                 required
                 autoFocus
               />
+
               <button
                 className="details-button"
                 type="button"
@@ -163,13 +222,26 @@ function Login({ onLogin }) {
 }
 
 function App() {
-  const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_KEY) || "");
+  const [token, setToken] = useState(
+    () => sessionStorage.getItem(TOKEN_KEY) || ""
+  );
+
   const [records, setRecords] = useState([]);
   const [decisionFilter, setDecisionFilter] = useState("ALL");
   const [search, setSearch] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+
   const [selectedRecord, setSelectedRecord] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  const [activePage, setActivePage] = useState("audit");
+
+  const [selectedAgent, setSelectedAgent] = useState(AGENTS[0].id);
+  const [roleDrafts, setRoleDrafts] = useState({});
+  const [roleHistory, setRoleHistory] = useState([]);
+  const [roleMessage, setRoleMessage] = useState("");
+  const [pendingAdmin, setPendingAdmin] = useState(false);
 
   function handleLogin(accessToken) {
     sessionStorage.setItem(TOKEN_KEY, accessToken);
@@ -189,7 +261,14 @@ function App() {
       setToken("");
       setRecords([]);
       setSelectedRecord(null);
+      setCurrentPage(1);
+      setRoleDrafts({});
+      setRoleHistory([]);
+      setSelectedAgent(AGENTS[0].id);
+      setActivePage("audit");
       setError("");
+      setRoleMessage("");
+      setPendingAdmin(false);
     }
   }
 
@@ -213,31 +292,40 @@ function App() {
           return;
         }
 
-        if (!response.ok) throw new Error("API request failed");
+        if (!response.ok) {
+          throw new Error("API request failed");
+        }
 
         const data = await response.json();
 
         if (active) {
-          setRecords(data.map((record) => ({
-            ...record,
-            request_id: record.request_id || `AUDIT-${record.id}`,
-            agent_id: record.agent_id || "N/A",
-            delegator: record.delegator || "N/A",
-            action: record.action || "N/A",
-            resource: record.resource || "N/A",
-            risk: record.risk || "N/A",
-            decision: record.decision || "UNKNOWN",
-            reason: record.reason || "N/A",
-            approval: record.approval || "N/A",
-            result: record.result || "N/A",
-            timestamp: record.timestamp || "N/A",
-            authorization_timestamp: record.authorization_timestamp || "N/A",
-            execution_timestamp: record.execution_timestamp || "N/A",
-          })));
+          setRecords(
+            data.map((record) => ({
+              ...record,
+              request_id: record.request_id || `AUDIT-${record.id}`,
+              agent_id: record.agent_id || "N/A",
+              delegator: record.delegator || "N/A",
+              action: record.action || "N/A",
+              resource: record.resource || "N/A",
+              risk: record.risk || "N/A",
+              decision: record.decision || "UNKNOWN",
+              reason: record.reason || "N/A",
+              approval: record.approval || "N/A",
+              result: record.result || "N/A",
+              timestamp: record.timestamp || "N/A",
+              authorization_timestamp:
+                record.authorization_timestamp || "N/A",
+              execution_timestamp: record.execution_timestamp || "N/A",
+            }))
+          );
+
+          setCurrentPage(1);
         }
       } catch {
         if (active) {
-          setError("Could not load audit records. Check that the Python API is running on port 8001.");
+          setError(
+            "Could not load audit records. Check that the Python API is running on port 8001."
+          );
         }
       } finally {
         if (active) setLoading(false);
@@ -245,32 +333,75 @@ function App() {
     }
 
     loadRecords();
-    return () => { active = false; };
+
+    return () => {
+      active = false;
+    };
   }, [token]);
 
+  // Filter all records before applying pagination.
   const filteredRecords = records.filter((record) => {
     const matchesDecision =
       decisionFilter === "ALL" || record.decision === decisionFilter;
 
     const searchableText = [
-      record.request_id, record.agent_id, record.delegator,
-      record.action, record.resource, record.reason,
-    ].join(" ").toLowerCase();
+      record.request_id,
+      record.agent_id,
+      record.delegator,
+      record.action,
+      record.resource,
+      record.reason,
+    ]
+      .join(" ")
+      .toLowerCase();
 
     return matchesDecision && searchableText.includes(search.toLowerCase());
   });
 
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredRecords.length / RECORDS_PER_PAGE)
+  );
+
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const startIndex = (safeCurrentPage - 1) * RECORDS_PER_PAGE;
+
+  const paginatedRecords = filteredRecords.slice(
+    startIndex,
+    startIndex + RECORDS_PER_PAGE
+  );
+
+  const firstRecord =
+    filteredRecords.length === 0 ? 0 : startIndex + 1;
+
+  const lastRecord = Math.min(
+    startIndex + RECORDS_PER_PAGE,
+    filteredRecords.length
+  );
+
   const allowed = records.filter((r) => r.decision === "ALLOW").length;
   const denied = records.filter((r) => r.decision === "DENY").length;
-  const approval = records.filter((r) => r.decision === "REQUIRE_APPROVAL").length;
+  const approval = records.filter(
+    (r) => r.decision === "REQUIRE_APPROVAL"
+  ).length;
 
   function exportCSV() {
     if (!filteredRecords.length) return;
 
     const columns = [
-      "request_id", "timestamp", "agent_id", "delegator", "action",
-      "resource", "risk", "decision", "reason", "approval", "result",
-      "authorization_timestamp", "execution_timestamp",
+      "request_id",
+      "timestamp",
+      "agent_id",
+      "delegator",
+      "action",
+      "resource",
+      "risk",
+      "decision",
+      "reason",
+      "approval",
+      "result",
+      "authorization_timestamp",
+      "execution_timestamp",
     ];
 
     const escapeCSV = (value) =>
@@ -283,204 +414,727 @@ function App() {
       ),
     ].join("\r\n");
 
-    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+    const blob = new Blob(["\uFEFF" + csv], {
+      type: "text/csv;charset=utf-8;",
+    });
+
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
+
     link.href = url;
     link.download = "agentguard-audit-records.csv";
     link.click();
+
     URL.revokeObjectURL(url);
+  }
+
+  function getAgentRoles(agentId) {
+    return roleDrafts[agentId] || [];
+  }
+
+  function addRoleHistory(agentId, role, action, status) {
+    const agent = AGENTS.find((item) => item.id === agentId);
+
+    setRoleHistory((previous) => [
+      {
+        id: `${Date.now()}-${Math.random()}`,
+        agentId,
+        agentName: agent?.name || agentId,
+        role,
+        action,
+        status,
+        timestamp: new Date().toLocaleString(),
+      },
+      ...previous,
+    ]);
+  }
+
+  function toggleRole(agentId, role) {
+    setRoleMessage("");
+
+    const currentRoles = getAgentRoles(agentId);
+    const isAssigned = currentRoles.includes(role);
+
+    if (role === "Admin" && !isAssigned) {
+      setPendingAdmin(true);
+      return;
+    }
+
+    const updatedRoles = isAssigned
+      ? currentRoles.filter((item) => item !== role)
+      : [...currentRoles, role];
+
+    setRoleDrafts((previous) => ({
+      ...previous,
+      [agentId]: updatedRoles,
+    }));
+
+    addRoleHistory(
+      agentId,
+      role,
+      isAssigned ? "Role removed" : "Role assigned",
+      "Pending confirmation"
+    );
+  }
+
+  function confirmAdminAssignment() {
+    const currentRoles = getAgentRoles(selectedAgent);
+
+    if (!currentRoles.includes("Admin")) {
+      setRoleDrafts((previous) => ({
+        ...previous,
+        [selectedAgent]: [...(previous[selectedAgent] || []), "Admin"],
+      }));
+
+      addRoleHistory(
+        selectedAgent,
+        "Admin",
+        "Admin role requested",
+        "Pending confirmation"
+      );
+    }
+
+    setPendingAdmin(false);
+    setRoleMessage(
+      "Admin role added to the current session. Confirm your changes to record the selections in this session. Backend enforcement is not connected."
+    );
+  }
+
+  function confirmRoleChanges() {
+    const pendingHistory = roleHistory.map((entry) => {
+      if (entry.status !== "Pending confirmation") return entry;
+
+      return {
+        ...entry,
+        status:
+          entry.role === "Admin" && entry.action === "Admin role requested"
+            ? "Requested"
+            : "Confirmed in session",
+      };
+    });
+
+    setRoleHistory(pendingHistory);
+    setRoleMessage(
+      "Changes confirmed for this session. They have not been saved to the backend."
+    );
   }
 
   if (!token) {
     return <Login onLogin={handleLogin} />;
   }
 
+  const currentAgent = AGENTS.find((agent) => agent.id === selectedAgent);
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand">
-          <div className="brand-icon"><ShieldIcon /></div>
+          <div className="brand-icon">
+            <ShieldIcon />
+          </div>
           <div className="brand-text">
             <h2>AgentGuard</h2>
             <span>Security Console</span>
           </div>
         </div>
 
+        <p className="nav-label">ACCESS MANAGEMENT</p>
+
+        <button
+          type="button"
+          className={`nav-item ${activePage === "roles" ? "active" : ""}`}
+          onClick={() => {
+            setActivePage("roles");
+            setRoleMessage("");
+          }}
+        >
+          <span className="nav-icon">♙</span>
+          Role Management
+        </button>
+
         <p className="nav-label">MONITORING</p>
-        <div className="nav-item active">
-          <span className="nav-icon">◈</span> Audit Dashboard
-        </div>
+
+        <button
+          type="button"
+          className={`nav-item ${activePage === "audit" ? "active" : ""}`}
+          onClick={() => {
+            setActivePage("audit");
+            setRoleMessage("");
+          }}
+        >
+          <span className="nav-icon">◈</span>
+          Audit Dashboard
+        </button>
 
         <div className="sidebar-bottom">
           <span className="status-dot" />
           <span>Local demo</span>
-          <p>Audit monitoring interface</p>
+          <p>Agent access and audit monitoring</p>
         </div>
       </aside>
 
       <main className="main-content">
         <header className="topbar">
-          <span>AgentGuard / Audit Dashboard</span>
+          <span>
+            AgentGuard /{" "}
+            {activePage === "roles" ? "Role Management" : "Audit Dashboard"}
+          </span>
+
           <div className="topbar-actions">
             <span className="environment">LOCAL DEMO</span>
-            <button className="logout-button" onClick={handleLogout}>Log out</button>
+            <button className="logout-button" onClick={handleLogout}>
+              Log out
+            </button>
           </div>
         </header>
 
-        <section className="page-heading">
-          <div className="heading-title">
-            <p className="eyebrow">
-              <ShieldIcon className="eyebrow-shield" />
-              SECURITY MONITORING
-            </p>
-            <h1>Audit Dashboard</h1>
-            <p className="subtitle">
-              Review agent activity, authorization decisions, and execution results.
-            </p>
-          </div>
-          <button className="export-button" onClick={exportCSV}>
-            ↓ &nbsp; Export CSV
-          </button>
-        </section>
+        {activePage === "roles" ? (
+          <>
+            <section className="page-heading">
+              <div className="heading-title">
+                <p className="eyebrow">
+                  <ShieldIcon className="eyebrow-shield" />
+                  IDENTITY &amp; ACCESS MANAGEMENT
+                </p>
+                <h1>Role Management</h1>
+                <p className="subtitle">
+                  Review agent identities and manage their role assignments.
+                </p>
+              </div>
+            </section>
 
-        {loading && <p>Loading audit records...</p>}
-        {error && <p role="alert">{error}</p>}
-
-        <section className="metrics">
-          <Metric label="Total Requests" value={records.length} detail="Audit events" color="blue" />
-          <Metric label="Allowed" value={allowed} detail="Authorized actions" color="green" />
-          <Metric label="Denied" value={denied} detail="Blocked actions" color="pink" />
-          <Metric label="Needs Approval" value={approval} detail="Awaiting review" color="orange" />
-        </section>
-
-        <section className="audit-panel">
-          <div className="panel-heading">
-            <div>
-              <h2>Audit Records</h2>
-              <p>Inspect and filter recorded agent requests.</p>
-            </div>
-            <span className="record-count">{filteredRecords.length} records</span>
-          </div>
-
-          <div className="filters">
-            <input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search request, agent, action, resource..."
-              aria-label="Search audit records"
-            />
-            <select
-              value={decisionFilter}
-              onChange={(event) => setDecisionFilter(event.target.value)}
-              aria-label="Filter by decision"
-            >
-              <option value="ALL">All decisions</option>
-              <option value="ALLOW">Allowed</option>
-              <option value="DENY">Denied</option>
-              <option value="REQUIRE_APPROVAL">Requires approval</option>
-            </select>
-          </div>
-
-          <div className="table-wrapper">
-            <table>
-              <thead>
-                <tr>
-                  <th>Request ID</th>
-                  <th>Agent</th>
-                  <th>Action / Resource</th>
-                  <th>Risk</th>
-                  <th>Decision</th>
-                  <th>Result</th>
-                  <th>Details</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredRecords.map((record) => (
-                  <tr key={record.id ?? record.request_id}>
-                    <td className="request-id">{record.request_id}</td>
-                    <td>{record.agent_id}</td>
-                    <td>
-                      <strong>{record.action}</strong>
-                      <span className="secondary-cell">{record.resource}</span>
-                    </td>
-                    <td>
-                      <span className={`risk ${record.risk.toLowerCase()}`}>
-                        {record.risk}
-                      </span>
-                    </td>
-                    <td>
-                      <span className={`decision ${record.decision.toLowerCase()}`}>
-                        {record.decision === "REQUIRE_APPROVAL"
-                          ? "REQUIRES APPROVAL"
-                          : record.decision}
-                      </span>
-                    </td>
-                    <td>{record.result}</td>
-                    <td>
-                      <button className="details-button" onClick={() => setSelectedRecord(record)}>
-                        View
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-                {!loading && filteredRecords.length === 0 && (
-                  <tr>
-                    <td colSpan="7" className="empty-state">
-                      {error ? "Audit records could not be loaded." : "No records match your filters."}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          <p className="demo-note">
-            Live audit records from the AgentGuard SQLite database.
-          </p>
-        </section>
-
-        {selectedRecord && (
-          <div className="modal-backdrop" onClick={() => setSelectedRecord(null)}>
-            <section
-              className="details-modal"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="details-title"
-              onClick={(event) => event.stopPropagation()}
-            >
-              <div className="modal-heading">
+            <section className="role-management-panel">
+              <div className="panel-heading">
                 <div>
-                  <p className="eyebrow">AUDIT EVENT</p>
-                  <h2 id="details-title">Request Details</h2>
+                  <h2>Agent Access Control</h2>
+                  <p>
+                    Select an agent to review and manage its role assignments.
+                  </p>
                 </div>
-                <button className="close-button" aria-label="Close details" onClick={() => setSelectedRecord(null)}>
-                  ×
-                </button>
+                <span className="record-count">{AGENTS.length} agents</span>
               </div>
 
-              {[
-                ["Request ID", "request_id"],
-                ["Agent ID", "agent_id"],
-                ["Delegator", "delegator"],
-                ["Action", "action"],
-                ["Resource", "resource"],
-                ["Risk Level", "risk"],
-                ["Authorization Decision", "decision"],
-                ["Reason", "reason"],
-                ["Approval", "approval"],
-                ["Execution Result", "result"],
-                ["Timestamp", "timestamp"],
-                ["Authorization Timestamp", "authorization_timestamp"],
-                ["Execution Timestamp", "execution_timestamp"],
-              ].map(([label, key]) => (
-                <div className="detail-row" key={key}>
-                  <span>{label}</span>
-                  <strong>{selectedRecord[key] || "N/A"}</strong>
-                </div>
-              ))}
+              <div className="role-workspace">
+                <aside className="agent-list-panel">
+                  <div className="agent-list-heading">
+                    <h3>Agents</h3>
+                    <span>{AGENTS.length}</span>
+                  </div>
+
+                  <div className="agent-list">
+                    {AGENTS.map((agent) => (
+                      <button
+                        type="button"
+                        key={agent.id}
+                        className={`agent-list-item ${
+                          selectedAgent === agent.id ? "active" : ""
+                        }`}
+                        onClick={() => {
+                          setSelectedAgent(agent.id);
+                          setRoleMessage("");
+                        }}
+                      >
+                        <span className="agent-list-name">{agent.name}</span>
+                        <code>{agent.id}</code>
+                        <span className="agent-list-category">
+                          {agent.category}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </aside>
+
+                <section className="agent-role-details">
+                  {currentAgent && (
+                    <>
+                      <div className="role-agent-summary">
+                        <div className="role-agent-identity">
+                          <span className="role-field-label">
+                            AGENT IDENTITY
+                          </span>
+                          <h3>{currentAgent.name}</h3>
+                          <code>{currentAgent.id}</code>
+                          <p>{currentAgent.description}</p>
+                        </div>
+
+                        <div className="role-agent-meta">
+                          <span className="role-field-label">CATEGORY</span>
+                          <strong>{currentAgent.category}</strong>
+                          <span className="role-assignment-count">
+                            {getAgentRoles(selectedAgent).length} roles assigned
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="role-section-title">
+                        <div>
+                          <h3>Role Assignments</h3>
+                          <p>
+                            Select or clear a role to change this agent's
+                            proposed assignments.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="role-options">
+                        {AVAILABLE_ROLES.map((role) => {
+                          const checked = getAgentRoles(selectedAgent).includes(
+                            role.name
+                          );
+
+                          return (
+                            <label
+                              className={`role-option ${
+                                checked ? "selected" : ""
+                              }`}
+                              key={role.name}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() =>
+                                  toggleRole(selectedAgent, role.name)
+                                }
+                              />
+
+                              <span className="role-option-content">
+                                <strong>{role.name}</strong>
+                                <span>{role.description}</span>
+
+                                <span className="permission-tags">
+                                  {role.permissions.map((permission) => (
+                                    <span
+                                      className="permission-tag"
+                                      key={permission}
+                                    >
+                                      {permission}
+                                    </span>
+                                  ))}
+                                </span>
+                              </span>
+
+                              <span className="role-checkbox-indicator">
+                                {checked ? "Assigned" : "Not assigned"}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+
+                      <div className="role-actions">
+                        <p className="role-save-note">
+                          Changes are held in this session until the backend
+                          integration is implemented.
+                        </p>
+
+                        <button
+                          type="button"
+                          className="export-button"
+                          onClick={confirmRoleChanges}
+                        >
+                          Confirm Changes
+                        </button>
+                      </div>
+
+                      {roleMessage && (
+                        <p className="role-info-message" role="status">
+                          {roleMessage}
+                        </p>
+                      )}
+                    </>
+                  )}
+                </section>
+              </div>
             </section>
-          </div>
+
+            <section className="role-history-panel">
+              <div className="panel-heading">
+                <div>
+                  <h2>Role Activity History</h2>
+                  <p>
+                    Review role requests, assignments, and removals recorded
+                    during this session.
+                  </p>
+                </div>
+                <span className="record-count">
+                  {roleHistory.length} events
+                </span>
+              </div>
+
+              {roleHistory.length === 0 ? (
+                <div className="role-history-empty">
+                  <div className="role-history-empty-icon">
+                    <ShieldIcon />
+                  </div>
+                  <h3>No role activity yet</h3>
+                  <p>
+                    Role assignment requests and changes will appear here when
+                    you begin managing agent access.
+                  </p>
+                </div>
+              ) : (
+                <div className="role-history-table-wrapper">
+                  <table className="role-history-table">
+                    <thead>
+                      <tr>
+                        <th>Time</th>
+                        <th>Agent</th>
+                        <th>Role</th>
+                        <th>Activity</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {roleHistory.map((entry) => (
+                        <tr key={entry.id}>
+                          <td>{entry.timestamp}</td>
+                          <td>
+                            <strong>{entry.agentName}</strong>
+                            <span className="secondary-cell">
+                              {entry.agentId}
+                            </span>
+                          </td>
+                          <td>{entry.role}</td>
+                          <td>{entry.action}</td>
+                          <td>
+                            <span className="role-history-status">
+                              {entry.status}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            {pendingAdmin && (
+              <div
+                className="modal-backdrop"
+                onClick={() => setPendingAdmin(false)}
+              >
+                <section
+                  className="details-modal role-confirm-modal"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="admin-confirm-title"
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <div className="modal-heading">
+                    <div>
+                      <p className="eyebrow">PRIVILEGED ACCESS</p>
+                      <h2 id="admin-confirm-title">Confirm Admin Role</h2>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="close-button"
+                      aria-label="Close confirmation"
+                      onClick={() => setPendingAdmin(false)}
+                    >
+                      ×
+                    </button>
+                  </div>
+
+                  <p>
+                    You are preparing to assign the <strong>Admin</strong> role
+                    to <strong>{currentAgent?.name}</strong>.
+                  </p>
+
+                  <p>
+                    Admin access includes Read, Update, and Delete permissions.
+                    Actual permissions must be enforced by the authorization
+                    backend.
+                  </p>
+
+                  <p>
+                    Confirm only if this agent requires elevated privileges
+                    for its intended tasks.
+                  </p>
+
+                  <div className="role-confirm-actions">
+                    <button
+                      type="button"
+                      className="details-button"
+                      onClick={() => setPendingAdmin(false)}
+                    >
+                      Cancel
+                    </button>
+
+                    <button
+                      type="button"
+                      className="export-button"
+                      onClick={confirmAdminAssignment}
+                    >
+                      Confirm Admin
+                    </button>
+                  </div>
+                </section>
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <section className="page-heading">
+              <div className="heading-title">
+                <p className="eyebrow">
+                  <ShieldIcon className="eyebrow-shield" />
+                  SECURITY MONITORING
+                </p>
+                <h1>Audit Dashboard</h1>
+                <p className="subtitle">
+                  Review agent activity, authorization decisions, and execution
+                  results.
+                </p>
+              </div>
+
+              <button className="export-button" onClick={exportCSV}>
+                ↓ &nbsp; Export CSV
+              </button>
+            </section>
+
+            {loading && <p>Loading audit records...</p>}
+            {error && <p role="alert">{error}</p>}
+
+            <section className="metrics">
+              <Metric
+                label="Total Requests"
+                value={records.length}
+                detail="Audit events"
+                color="blue"
+              />
+              <Metric
+                label="Allowed"
+                value={allowed}
+                detail="Authorized actions"
+                color="green"
+              />
+              <Metric
+                label="Denied"
+                value={denied}
+                detail="Blocked actions"
+                color="pink"
+              />
+              <Metric
+                label="Needs Approval"
+                value={approval}
+                detail="Awaiting review"
+                color="orange"
+              />
+            </section>
+
+            <section className="audit-panel">
+              <div className="panel-heading">
+                <div>
+                  <h2>Audit Records</h2>
+                  <p>Inspect and filter recorded agent requests.</p>
+                </div>
+
+                <span className="record-count">
+                  {filteredRecords.length} records
+                </span>
+              </div>
+
+              <div className="filters">
+                <input
+                  value={search}
+                  onChange={(event) => {
+                    setSearch(event.target.value);
+                    setCurrentPage(1);
+                  }}
+                  placeholder="Search request, agent, action, resource..."
+                  aria-label="Search audit records"
+                />
+
+                <select
+                  value={decisionFilter}
+                  onChange={(event) => {
+                    setDecisionFilter(event.target.value);
+                    setCurrentPage(1);
+                  }}
+                  aria-label="Filter by decision"
+                >
+                  <option value="ALL">All decisions</option>
+                  <option value="ALLOW">Allowed</option>
+                  <option value="DENY">Denied</option>
+                  <option value="REQUIRE_APPROVAL">Requires approval</option>
+                </select>
+              </div>
+
+              <div className="table-wrapper">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Request ID</th>
+                      <th>Agent</th>
+                      <th>Action / Resource</th>
+                      <th>Risk</th>
+                      <th>Decision</th>
+                      <th>Result</th>
+                      <th>Details</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {paginatedRecords.map((record) => (
+                      <tr key={record.id ?? record.request_id}>
+                        <td className="request-id">{record.request_id}</td>
+                        <td>{record.agent_id}</td>
+                        <td>
+                          <strong>{record.action}</strong>
+                          <span className="secondary-cell">
+                            {record.resource}
+                          </span>
+                        </td>
+                        <td>
+                          <span className={`risk ${record.risk.toLowerCase()}`}>
+                            {record.risk}
+                          </span>
+                        </td>
+                        <td>
+                          <span
+                            className={`decision ${record.decision.toLowerCase()}`}
+                          >
+                            {record.decision === "REQUIRE_APPROVAL"
+                              ? "REQUIRES APPROVAL"
+                              : record.decision}
+                          </span>
+                        </td>
+                        <td>{record.result}</td>
+                        <td>
+                          <button
+                            className="details-button"
+                            onClick={() => setSelectedRecord(record)}
+                          >
+                            View
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+
+                    {!loading && filteredRecords.length === 0 && (
+                      <tr>
+                        <td colSpan="7" className="empty-state">
+                          {error
+                            ? "Audit records could not be loaded."
+                            : "No records match your filters."}
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="pagination">
+                <span className="pagination-info">
+                  Showing {firstRecord}–{lastRecord} of{" "}
+                  {filteredRecords.length} records
+                </span>
+
+                <div className="pagination-controls">
+                  <button
+                    type="button"
+                    className="pagination-button"
+                    onClick={() =>
+                      setCurrentPage((page) => Math.max(1, page - 1))
+                    }
+                    disabled={safeCurrentPage === 1}
+                  >
+                    ← Previous
+                  </button>
+
+                  {Array.from(
+                    { length: totalPages },
+                    (_, index) => index + 1
+                  ).map((page) => (
+                    <button
+                      type="button"
+                      key={page}
+                      className={`pagination-button pagination-number ${
+                        safeCurrentPage === page ? "active" : ""
+                      }`}
+                      onClick={() => setCurrentPage(page)}
+                      aria-current={
+                        safeCurrentPage === page ? "page" : undefined
+                      }
+                    >
+                      {page}
+                    </button>
+                  ))}
+
+                  <button
+                    type="button"
+                    className="pagination-button"
+                    onClick={() =>
+                      setCurrentPage((page) =>
+                        Math.min(totalPages, page + 1)
+                      )
+                    }
+                    disabled={safeCurrentPage === totalPages}
+                  >
+                    Next →
+                  </button>
+                </div>
+              </div>
+
+              <p className="demo-note">
+                Live audit records from the AgentGuard SQLite database.
+              </p>
+            </section>
+
+            {selectedRecord && (
+              <div
+                className="modal-backdrop"
+                onClick={() => setSelectedRecord(null)}
+              >
+                <section
+                  className="details-modal"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="details-title"
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <div className="modal-heading">
+                    <div>
+                      <p className="eyebrow">AUDIT EVENT</p>
+                      <h2 id="details-title">Request Details</h2>
+                    </div>
+
+                    <button
+                      className="close-button"
+                      aria-label="Close details"
+                      onClick={() => setSelectedRecord(null)}
+                    >
+                      ×
+                    </button>
+                  </div>
+
+                  {[
+                    ["Request ID", "request_id"],
+                    ["Agent ID", "agent_id"],
+                    ["Delegator", "delegator"],
+                    ["Action", "action"],
+                    ["Resource", "resource"],
+                    ["Risk Level", "risk"],
+                    ["Authorization Decision", "decision"],
+                    ["Reason", "reason"],
+                    ["Approval", "approval"],
+                    ["Execution Result", "result"],
+                    ["Timestamp", "timestamp"],
+                    ["Authorization Timestamp", "authorization_timestamp"],
+                    ["Execution Timestamp", "execution_timestamp"],
+                  ].map(([label, key]) => (
+                    <div className="detail-row" key={key}>
+                      <span>{label}</span>
+                      <strong>{selectedRecord[key] || "N/A"}</strong>
+                    </div>
+                  ))}
+                </section>
+              </div>
+            )}
+          </>
         )}
       </main>
     </div>
