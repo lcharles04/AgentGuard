@@ -24,6 +24,9 @@ from authz_client import ALLOW, DENY, REQUIRE_APPROVAL, AuthzRequest, AuthzRespo
 
 TIMEOUT = 5
 
+# the registered human (in Team A's human_permissions) who answers approval prompts
+DEFAULT_APPROVER_ID = "user-mgr-01"
+
 
 class TeamAError(Exception):
     pass
@@ -136,18 +139,20 @@ class TeamAApi:
         return self._send("POST", "/authorize", {"agent_id": agent_id, "resource": resource,
                                                  "action": action, "context": context or {}})
 
-    def approve(self, approval_id, admin_secret):
+    def approve(self, approval_id, admin_secret, approver_id=DEFAULT_APPROVER_ID):
         return self._send(
             "POST",
             f"/approvals/{quote(approval_id)}/approve",
-            admin_secret=admin_secret
+            query={"approver_id": approver_id},
+            admin_secret=admin_secret,
         )
 
-    def deny(self, approval_id, admin_secret):
+    def deny(self, approval_id, admin_secret, approver_id=DEFAULT_APPROVER_ID):
         return self._send(
             "POST",
             f"/approvals/{quote(approval_id)}/deny",
-            admin_secret=admin_secret
+            query={"approver_id": approver_id},
+            admin_secret=admin_secret,
         )
 
     def validate(self, credential_id, resource, action, agent_id):
@@ -158,9 +163,23 @@ class TeamAApi:
                 "credential_id": credential_id,
                 "resource": resource,
                 "action": action,
-                "agent_id": agent_id
-            }
+                "agent_id": agent_id,
+            },
         )
+    def approve(self, approval_id, approver_id=DEFAULT_APPROVER_ID):
+        return self._send("POST", f"/approvals/{quote(approval_id)}/approve",
+                          query={"approver_id": approver_id})
+
+    def deny(self, approval_id, approver_id=DEFAULT_APPROVER_ID):
+        return self._send("POST", f"/approvals/{quote(approval_id)}/deny",
+                          query={"approver_id": approver_id})
+
+    def validate(self, credential_id, resource, action, agent_id=None):
+        query = {"credential_id": credential_id, "resource": resource, "action": action}
+        if agent_id is not None:
+            query["agent_id"] = agent_id  # Team A rejects a credential issued to someone else
+        return self._send("POST", "/credentials/validate", query=query)
+
 
 
 def _ts(iso):
@@ -215,12 +234,14 @@ class TeamAApprovalHandler:
     """Asks a human, then records the answer in Team A's approval workflow.
 
     ask_human(req, approval_id) -> bool. In the demo it prompts in the terminal.
+    approver_id is the registered human whose answer gets sent to Team A.
     """
 
-    def __init__(self, api: TeamAApi, ask_human, audit=None):
+    def __init__(self, api: TeamAApi, ask_human, audit=None, approver_id=DEFAULT_APPROVER_ID):
         self.api = api
         self.ask_human = ask_human
         self.audit = audit  # optional TeamAuditAdapter, logs human denials
+        self.approver_id = approver_id
 
     def _record(self, req, approval_id, approved, text):
         key = (req.agent_id, req.tool, req.action)
@@ -238,14 +259,30 @@ class TeamAApprovalHandler:
         if approval_id is None:
             return False
         try:
-            if not self.ask_human(req, approval_id):
-                return self._record(req, approval_id, False, "not approved by human")
-
             admin_secret = os.getenv("AGENTGUARD_ADMIN_SECRET")
-            if not admin_secret:
-                return self._record(req, approval_id, False, "administrator credentials unavailable")
 
-            r = self.api.approve(approval_id, admin_secret)
+            if not admin_secret:
+                return self._record(
+                    req, approval_id, False,
+                    "administrator credentials unavailable"
+                )
+
+            if not self.ask_human(req, approval_id):
+                self.api.deny(
+                    approval_id,
+                    admin_secret,
+                    self.approver_id,
+                )
+                return self._record(
+                    req, approval_id, False,
+                    "denied by human"
+                )
+
+            r = self.api.approve(
+                approval_id,
+                admin_secret,
+                self.approver_id,
+            )
         except TeamAError:
             return self._record(req, approval_id, False, "approval failed (Team A error)")
         if r.get("status") != "approved" or not r.get("credential_id"):
@@ -257,7 +294,8 @@ class TeamAApprovalHandler:
 class CredentialCheckedTools:
     """Wraps the tool registry. A tool only runs if Team A says its credential is valid.
 
-    Credentials are single use: they are removed after one attempt.
+    Credentials are single use: they are removed after one attempt, and Team A
+    also burns them server-side, so a copied credential can't be replayed.
     A failed check raises, so agent.py logs it as tool_error in the audit trail.
     """
 

@@ -13,6 +13,18 @@ from TeamA.app.models import database_models
 
 Base.metadata.create_all(bind=engine)
 
+
+def ensure_column(table, column, ddl):
+    # create_all won't alter old tables, so add the column if the db is older
+    with engine.begin() as conn:
+        cols = [row[1] for row in conn.exec_driver_sql(f"PRAGMA table_info({table})")]
+        if cols and column not in cols:
+            conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+
+
+ensure_column("credentials", "used", "INTEGER DEFAULT 0")
+ensure_column("approvals", "decided_by", "TEXT")
+
 app = FastAPI(
     title="AgentGuard Team A API",
     description="Identity, Policy, and Approval Service"

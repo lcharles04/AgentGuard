@@ -97,7 +97,7 @@ def make(base_url, perms=(), human=lambda req, aid: False):
 
 def test_low_risk_allowed_runs_and_full_record_is_written(base_url, records):
     agent, _ = make(base_url, [("mock_files", "read")])
-    assert agent.run("read /docs/a.txt").status == "completed"
+    assert agent.run('{"resource":"mock_files","action":"read","params":{"path":"/docs/a.txt"}}').status == "completed"
     authz, done = records()
     assert authz["decision"] == "ALLOW" and authz["risk"] == "LOW"
     assert authz["result"] == "authorized, not yet executed"
@@ -111,7 +111,7 @@ def test_low_risk_allowed_runs_and_full_record_is_written(base_url, records):
 
 def test_no_permission_is_denied_and_never_runs(base_url, records):
     agent, _ = make(base_url)
-    assert agent.run("read /docs/a.txt").status == "denied"
+    assert agent.run('{"resource":"mock_files","action":"read","params":{"path":"/docs/a.txt"}}').status == "denied"
     rows = records()
     assert len(rows) == 1
     assert rows[0]["decision"] == "DENY" and rows[0]["result"] == "blocked"
@@ -127,7 +127,7 @@ def test_unregistered_resource_is_denied(base_url, records):
 
 def test_high_risk_human_says_no(base_url, records):
     agent, api = make(base_url, [("mock_files", "delete")])
-    assert agent.run("delete /docs/a.txt").status == "pending_approval"
+    assert agent.run('{"resource":"mock_files","action":"delete","params":{"path":"/docs/a.txt"}}').status == "pending_approval"
     authz, denied = records()
     assert authz["decision"] == "REQUIRE_APPROVAL" and authz["risk"] == "HIGH"
     assert authz["approval"].startswith("pending (approval-")
@@ -139,7 +139,7 @@ def test_high_risk_human_says_no(base_url, records):
 
 def test_high_risk_runs_after_human_approves(base_url, records):
     agent, _ = make(base_url, [("mock_files", "delete")], human=lambda req, aid: True)
-    assert agent.run("delete /docs/a.txt").status == "completed"
+    assert agent.run('{"resource":"mock_files","action":"delete","params":{"path":"/docs/a.txt"}}').status == "completed"
     done = records()[-1]
     assert done["approval"].startswith("approved by human (approval-")
     assert done["result"] == "[mock deleted /docs/a.txt]"
@@ -168,7 +168,7 @@ def test_api_down_fails_closed(records):
     agent = Agent("agent-x", RuleBasedPlanner(), TeamAAuthzClient(api),
                   CredentialCheckedTools(build_mock_registry(), api, "agent-x"),
                   TeamAuditAdapter(decisions=api))
-    r = agent.run("read /docs/a.txt")
+    r = agent.run('{"resource":"mock_files","action":"read","params":{"path":"/docs/a.txt"}}')
     assert r.status == "denied" and "fail closed" in r.detail
     rows = records()
     assert rows[0]["decision"] == "DENY" and "fail closed" in rows[0]["reason"]

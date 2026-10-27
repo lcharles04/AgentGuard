@@ -1,9 +1,10 @@
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import os
 from dotenv import load_dotenv
 
 load_dotenv()
+
 RUNTIME_SECRET = os.getenv("AGENTGUARD_RUNTIME_SECRET")
 TRUSTED_AGENT_ID = os.getenv("AGENTGUARD_TRUSTED_AGENT_ID")
 
@@ -14,6 +15,7 @@ AGENT_SECRETS = {
 }
 
 import uuid
+from typing import Tuple, Optional
 
 import secrets
 from fastapi import APIRouter, Depends, Header, HTTPException
@@ -22,7 +24,6 @@ from sqlalchemy.orm import Session
 from TeamA.app.database import get_db
 from TeamA.app.models.authorization import AuthorizationRequest, AuthorizationResponse
 from TeamA.app.models.risk import classify_risk, RiskLevel
-
 from TeamA.app.models.database_models import (
     AgentDB,
     PermissionDB,
@@ -32,16 +33,16 @@ from TeamA.app.models.database_models import (
 )
 from TeamA.app.routes.approvals import create_pending_approval
 
-
 router = APIRouter(prefix="/authorize", tags=["Authorization"])
+
 
 def check_delegation(
     agent_id: str,
     resource: str,
     action: str,
     db: Session
-) -> bool:
-    """Check for an active, non-expired human-to-agent delegation."""
+) -> Tuple[bool, Optional[str]]:
+    """Check for an active, non-expired human-to-agent delegation and return delegating human_id."""
 
     delegation = db.query(DelegationDB).filter(
         DelegationDB.agent_id == agent_id,
@@ -51,18 +52,23 @@ def check_delegation(
     ).first()
 
     if not delegation:
-        return False
+        return False, None
 
     if delegation.expires_at:
         try:
-            expires_at = datetime.fromisoformat(delegation.expires_at)
+            # Handle ISO formatted strings with Z suffix cleanly
+            exp_str = delegation.expires_at.replace("Z", "+00:00")
+            expires_at = datetime.fromisoformat(exp_str)
 
-            if datetime.now() > expires_at:
-                return False
+            # Normalize naive datetimes to UTC comparison
+            now = datetime.now(timezone.utc) if expires_at.tzinfo else datetime.utcnow()
+
+            if now > expires_at:
+                return False, None
         except ValueError:
-            return False
+            return False, None
 
-    return True
+    return True, delegation.human_id
 
 
 @router.post("", response_model=AuthorizationResponse)
@@ -145,9 +151,10 @@ def authorize(
 
     # 5. Check delegated permission if direct permission is absent
     has_delegated_permission = False
+    delegated_by_human = None
 
     if not has_direct_permission:
-        has_delegated_permission = check_delegation(
+        has_delegated_permission, delegated_by_human = check_delegation(
             request.agent_id,
             request.resource,
             request.action,
@@ -180,15 +187,16 @@ def authorize(
             risk_level=risk_level.value,
             approval_id=approval_id,
         )
+
     # 7. Low/medium-risk authorized actions receive temporary credentials
     reason_msg = (
         "Agent possesses explicit direct permission."
         if has_direct_permission
-        else "Agent possesses valid delegated human permission."
+        else f"Agent possesses valid delegated human permission from '{delegated_by_human}'."
     )
 
     credential_id = f"cred-{uuid.uuid4().hex[:8]}"
-    issued_at = datetime.now()
+    issued_at = datetime.utcnow()
     expires = issued_at + timedelta(minutes=15)
 
     db_credential = CredentialDB(
