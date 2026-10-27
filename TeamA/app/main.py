@@ -10,6 +10,7 @@ from TeamA.app.routes.tools_resources import router as tools_resources_router
 
 from TeamA.app.database import Base, engine
 from TeamA.app.models import database_models
+from TeamA.app.routes.roles import router as roles_router
 
 Base.metadata.create_all(bind=engine)
 
@@ -37,7 +38,7 @@ app.include_router(credentials_router)
 app.include_router(approvals_router)
 app.include_router(delegations_router)
 app.include_router(tools_resources_router)
-
+app.include_router(roles_router)
 
 @app.get("/health")
 def health_check():
