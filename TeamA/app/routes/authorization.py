@@ -30,10 +30,53 @@ from TeamA.app.models.database_models import (
     ResourceDB,
     CredentialDB,
     DelegationDB,
+    AgentRoleDB,
+    RolePermissionDB,
 )
+
 from TeamA.app.routes.approvals import create_pending_approval
 
 router = APIRouter(prefix="/authorize", tags=["Authorization"])
+
+ACTION_CATEGORIES = {
+    "read": "Read",
+    "search": "Read",
+    "update": "Update",
+    "create": "Update",
+    "send": "Update",
+    "delete": "Delete",
+}
+
+
+def check_role_permission(
+    agent_id: str,
+    action: str,
+    db: Session
+) -> bool:
+    """Check whether an agent's assigned roles permit an action."""
+
+    required_permission = ACTION_CATEGORIES.get(action.lower())
+
+    # Unknown actions are denied by default.
+    if required_permission is None:
+        return False
+
+    assignments = db.query(AgentRoleDB).filter(
+        AgentRoleDB.agent_id == agent_id
+    ).all()
+
+    # No assigned role means no role-based access.
+    if not assignments:
+        return False
+
+    role_names = [assignment.role_name for assignment in assignments]
+
+    permission = db.query(RolePermissionDB).filter(
+        RolePermissionDB.role_name.in_(role_names),
+        RolePermissionDB.action == required_permission
+    ).first()
+
+    return permission is not None
 
 
 def check_delegation(
@@ -101,6 +144,21 @@ def authorize(
             agent_id=request.agent_id,
             permission=f"{request.resource}:{request.action}",
             reason="Access denied: Agent identity does not exist.",
+            risk_level="UNKNOWN",
+        )
+
+    permission_value = f"{request.resource}:{request.action}"
+    # Enforce role-based access control (RBAC).
+    if not check_role_permission(
+        request.agent_id,
+        request.action,
+        db
+    ):
+        return AuthorizationResponse(
+            decision="DENY",
+            agent_id=request.agent_id,
+            permission=permission_value,
+            reason="Access denied: Agent's assigned role does not permit this action.",
             risk_level="UNKNOWN",
         )
 
