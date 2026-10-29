@@ -19,3 +19,4 @@ __pycache__/
 *.backup
 mfa-setup.png
 TeamB/audit-ui/mfa-setup.png
+TeamB/runtime.env

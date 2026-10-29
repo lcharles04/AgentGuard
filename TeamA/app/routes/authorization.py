@@ -1,18 +1,5 @@
 
 from datetime import datetime, timedelta, timezone
-import os
-from dotenv import load_dotenv
-
-load_dotenv()
-
-RUNTIME_SECRET = os.getenv("AGENTGUARD_RUNTIME_SECRET")
-TRUSTED_AGENT_ID = os.getenv("AGENTGUARD_TRUSTED_AGENT_ID")
-
-AGENT_SECRETS = {
-    TRUSTED_AGENT_ID: RUNTIME_SECRET,
-    "agent-280fc6c2": os.getenv("AGENTGUARD_EMAIL_AGENT_SECRET"),
-    "agent-d6456cfa": os.getenv("AGENTGUARD_RECORDS_AGENT_SECRET"),
-}
 
 import uuid
 from typing import Tuple, Optional
@@ -121,36 +108,12 @@ def authorize(
     db: Session = Depends(get_db)
 ):
     
-    # Authenticate the requesting agent.
-    expected_secret = AGENT_SECRETS.get(request.agent_id)
-
-    if expected_secret is not None:
-        # Existing agents use their configured runtime secrets.
-        agent = db.get(AgentDB, request.agent_id)
-
-        if agent is None or agent.status != "active":
-            raise HTTPException(
-                status_code=401,
-                detail="Invalid or inactive agent."
-            )
-
-        if (
-            not x_runtime_secret
-            or not secrets.compare_digest(
-                x_runtime_secret, expected_secret
-            )
-        ):
-            raise HTTPException(
-                status_code=401,
-                detail="Unauthorized agent: invalid authentication."
-            )
-    else:
-        # Newly registered agents use database-backed secrets.
-        verify_agent_runtime_secret(
-            request.agent_id,
-            x_runtime_secret,
-            db
-        )
+       # Authenticate every agent using its database-backed runtime secret.
+    verify_agent_runtime_secret(
+        request.agent_id,
+        x_runtime_secret,
+        db
+    )
 
     # 1. Validate agent exists in database
     agent = db.query(AgentDB).filter(

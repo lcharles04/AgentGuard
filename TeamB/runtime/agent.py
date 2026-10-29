@@ -61,6 +61,27 @@ class Agent:
             )
             return RunResult("no_action", "planner chose no tool")
 
+        # Reject unsupported actions before requesting authorization.
+        registry = self.tools.tools
+
+        if not registry.supports(call.tool, call.action):
+            reason = (
+                f"unsupported resource action: "
+                f"{call.tool}:{call.action}"
+            )
+
+            self.audit.append(
+                request_id=request_id,
+                agent_id=self.agent_id,
+                event="authz_decision",
+                tool=call.tool,
+                action=call.action,
+                resource=_resource(call.params),
+                decision=DENY,
+                reason=reason
+            )
+
+            return RunResult("denied", reason)
         # The trusted runtime supplies the agent identity.
         # The AI agent cannot choose or change this identity.
         req = AuthzRequest(

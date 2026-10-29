@@ -14,10 +14,11 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
+from pathlib import Path
 from dotenv import load_dotenv
 from authz_client import ALLOW, DENY, REQUIRE_APPROVAL, AuthzRequest, AuthzResponse
 
-load_dotenv()
+load_dotenv(Path(__file__).resolve().parent / ".env")
 
 TIMEOUT = 5
 DEFAULT_APPROVER_ID = "user-mgr-01"

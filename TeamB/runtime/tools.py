@@ -27,6 +27,9 @@ class ToolRegistry:
     def register(self, resource, action, fn):
         self._resources[(resource, action)] = fn
 
+    def supports(self, resource, action):
+        return (resource, action) in self._resources
+
     def execute(self, resource, action, params):
         fn = self._resources.get((resource, action))
 

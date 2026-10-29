@@ -7,6 +7,7 @@ import secrets
 
 from dotenv import load_dotenv
 from google import genai
+from pathlib import Path
 
 from agent import Agent
 from planner import RuleBasedPlanner
@@ -20,7 +21,8 @@ from team_a_client import (
 from team_audit_adapter import TeamAuditAdapter
 from tools import build_mock_registry
 
-load_dotenv()
+load_dotenv(Path(__file__).resolve().parent / ".env")
+
 
 print("Starting Gemini...")
 
@@ -175,37 +177,22 @@ if not admin_secret:
     raise RuntimeError(
         "AGENTGUARD_ADMIN_SECRET is missing from the environment."
     )
-
 api = TeamAApi("http://127.0.0.1:8000")
 setup_runtime_resources(api)
 
-agent_id = api.register_agent(
-    "GeminiTestAgent",
-    "Temporary agent for Gemini authorization testing",
-    admin_secret=admin_secret,
-)
+AGENTS = [
+    ("ResearchAgent", "agent-94867970"),
+    ("EmailAgent", "agent-280fc6c2"),
+    ("RecordsAgent", "agent-d6456cfa"),
+]
 
-api.assign_roles(
-    agent_id,
-    ["Read-only"],
-    admin_secret=admin_secret,
-)
-
-# Give the test agent one explicit direct permission.
-# All other requests must still pass Team A's authorization checks.
-api.assign_permission(
-    agent_id,
-    "public_file",
-    "read",
-    admin_secret=admin_secret,
-)
+agent_name, agent_id = random.choice(AGENTS)
 
 request_data = generate_gemini_request()
 request_data["agent_id"] = agent_id
 
-print(f"\nRegistered test agent: {agent_id}")
-print("Assigned role: Read-only")
-print("Direct permission: public_file:read")
+print(f"\nSelected existing agent: {agent_name} ({agent_id})")
+
 
 task = json.dumps({
     "resource": request_data["resource"],

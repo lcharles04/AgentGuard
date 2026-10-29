@@ -71,3 +71,28 @@ def get_agent(
         status=db_agent.status,
         created_at=datetime.now()
     )
+@router.post("/{agent_id}/rotate-secret")
+def rotate_agent_secret(
+    agent_id: str,
+    db: Session = Depends(get_db),
+    admin: bool = Depends(require_admin),
+):
+    db_agent = db.get(AgentDB, agent_id)
+
+    if db_agent is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Agent not found",
+        )
+
+    runtime_secret = secrets.token_urlsafe(32)
+    db_agent.runtime_secret_hash = hashlib.sha256(
+        runtime_secret.encode("utf-8")
+    ).hexdigest()
+
+    db.commit()
+
+    return {
+        "agent_id": db_agent.agent_id,
+        "runtime_secret": runtime_secret,
+    }

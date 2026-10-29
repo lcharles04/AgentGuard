@@ -205,3 +205,20 @@ def test_api_down_fails_closed(records):
     assert r.status == "denied" and "fail closed" in r.detail
     rows = records()
     assert rows[0]["decision"] == "DENY" and "fail closed" in rows[0]["reason"]
+
+def test_unsupported_action_is_denied_before_execution(base_url, records):
+    agent, _ = make(base_url, [("mock_email", "send")])
+
+    result = agent.run(
+        '{"resource":"mock_email","action":"send",'
+        '"params":{"to":"bob@example.com"}}'
+    )
+
+    assert result.status == "denied"
+    assert "unsupported resource action" in result.detail
+
+    rows = records()
+    assert len(rows) == 1
+    assert rows[0]["decision"] == "DENY"
+    assert rows[0]["execution_timestamp"] == "N/A"
+    assert "unsupported resource action" in rows[0]["reason"]
