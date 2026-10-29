@@ -1,4 +1,3 @@
-
 """Connects the Team B runtime to Team A's live API.
 
 Flow:
@@ -9,15 +8,18 @@ Flow:
 """
 
 import json
+import os
 from datetime import datetime
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
+from dotenv import load_dotenv
 from authz_client import ALLOW, DENY, REQUIRE_APPROVAL, AuthzRequest, AuthzResponse
 
-TIMEOUT = 5
+load_dotenv()
 
+TIMEOUT = 5
 DEFAULT_APPROVER_ID = "user-mgr-01"
 
 
@@ -33,23 +35,78 @@ class TeamAApi:
         self.credentials = {}
         self.approvals = {}
         self.details = {}
+        self.agent_secrets = {}
 
     def lookup(self, agent_id, tool, action):
         return self.details.get((agent_id, tool, action))
 
-    def _send(self, method, path, body=None, query=None):
+    def _send(self, method, path, body=None, query=None, admin_secret=None):
         url = self.base_url + path
 
         if query:
             url += "?" + urlencode(query)
 
         data = json.dumps(body).encode() if body is not None else None
+        headers = {"Content-Type": "application/json"}
+
+        if admin_secret is not None:
+            admin_paths = (
+                path == "/agents/"
+                or path == "/permissions/assign"
+                or (
+                    method == "PUT"
+                    and path.startswith("/agents/")
+                    and path.endswith("/roles")
+                )
+                or (
+                    path.startswith("/approvals/")
+                    and path.endswith(("/approve", "/deny"))
+                )
+            )
+
+            if not admin_paths:
+                raise TeamAError(
+                    "Administrator credentials are not allowed for this endpoint."
+                )
+
+            headers["X-Admin-Secret"] = admin_secret
+
+        if path in ("/authorize", "/credentials/validate"):
+            if path == "/authorize":
+                agent_id = (
+                    body.get("agent_id")
+                    if isinstance(body, dict)
+                    else None
+                )
+            else:
+                agent_id = query.get("agent_id") if query else None
+
+            agent_secrets = {
+                os.getenv("AGENTGUARD_TRUSTED_AGENT_ID"):
+                    os.getenv("AGENTGUARD_RUNTIME_SECRET"),
+                "agent-280fc6c2":
+                    os.getenv("AGENTGUARD_EMAIL_AGENT_SECRET"),
+                "agent-d6456cfa":
+                    os.getenv("AGENTGUARD_RECORDS_AGENT_SECRET"),
+            }
+
+            runtime_secret = self.agent_secrets.get(agent_id)
+
+            if not runtime_secret:
+                runtime_secret = agent_secrets.get(agent_id)
+
+            if not runtime_secret:
+                raise TeamAError(
+                    "Agent authentication secret is missing or agent is unknown."
+                )
+
+            headers["X-Runtime-Secret"] = runtime_secret
 
         req = Request(
             url,
             data=data,
             method=method,
-            headers={"Content-Type": "application/json"},
+            headers=headers,
         )
 
         try:
@@ -70,15 +127,41 @@ class TeamAApi:
     def health(self):
         return self._send("GET", "/health")
 
-    def register_agent(self, name, description=""):
-        result = self._send(
+    def register_agent(self, name, description="", *, admin_secret):
+        response = self._send(
             "POST",
             "/agents/",
-            {"name": name, "description": description},
+            body={
+                "name": name,
+                "description": description,
+            },
+            admin_secret=admin_secret,
         )
-        return result["agent_id"]
 
-    def assign_permission(self, agent_id, resource, action):
+        agent_id = response["agent_id"]
+        runtime_secret = response["runtime_secret"]
+
+        self.agent_secrets[agent_id] = runtime_secret
+
+        return agent_id
+
+    def assign_roles(self, agent_id, roles, *, admin_secret):
+        """Assign RBAC roles to a registered agent."""
+        return self._send(
+            "PUT",
+            f"/agents/{agent_id}/roles",
+            body={"roles": roles},
+            admin_secret=admin_secret,
+        )
+
+    def assign_permission(
+        self,
+        agent_id,
+        resource,
+        action,
+        *,
+        admin_secret,
+    ):
         return self._send(
             "POST",
             "/permissions/assign",
@@ -87,10 +170,11 @@ class TeamAApi:
                 "resource": resource,
                 "action": action,
             },
+            admin_secret=admin_secret,
         )
 
-    def register_resource(self, name, resource_type="resource"):
-        """Register a resource; return False if it already exists."""
+    def register_resource(self, name, resource_type="tool"):
+        """Registers a resource. Returns False if it already exists."""
         try:
             self._send(
                 "POST",
@@ -119,18 +203,30 @@ class TeamAApi:
             },
         )
 
-    def approve(self, approval_id, approver_id=DEFAULT_APPROVER_ID):
+    def approve(
+        self,
+        approval_id,
+        admin_secret,
+        approver_id=DEFAULT_APPROVER_ID,
+    ):
         return self._send(
             "POST",
             f"/approvals/{quote(approval_id)}/approve",
             query={"approver_id": approver_id},
+            admin_secret=admin_secret,
         )
 
-    def deny(self, approval_id, approver_id=DEFAULT_APPROVER_ID):
+    def deny(
+        self,
+        approval_id,
+        admin_secret,
+        approver_id=DEFAULT_APPROVER_ID,
+    ):
         return self._send(
             "POST",
             f"/approvals/{quote(approval_id)}/deny",
             query={"approver_id": approver_id},
+            admin_secret=admin_secret,
         )
 
     def validate(
@@ -191,6 +287,7 @@ class TeamAAuthzClient:
 
         decision = result.get("decision")
         team_a_reason = result.get("reason", "")
+
         reason = (
             f"{team_a_reason} "
             f"[risk={result.get('risk_level', 'UNKNOWN')}]"
@@ -286,21 +383,62 @@ class TeamAApprovalHandler:
             return False
 
         try:
-            if not self.ask_human(req, approval_id):
-                self.api.deny(approval_id, self.approver_id)
+            admin_secret = os.getenv("AGENTGUARD_ADMIN_SECRET")
+
+            if not admin_secret:
                 return self._record(
-                    req, approval_id, False, "denied by human"
+                    req,
+                    approval_id,
+                    False,
+                    "administrator credentials unavailable",
+                )
+
+            if not self.ask_human(req, approval_id):
+                self.api.deny(
+                    approval_id,
+                    admin_secret,
+                    self.approver_id,
+                )
+                return self._record(
+                    req,
+                    approval_id,
+                    False,
+                    "denied by human",
                 )
 
             result = self.api.approve(
                 approval_id,
+                admin_secret,
                 self.approver_id,
             )
 
         except TeamAError:
             return self._record(
-                req, approval_id, False, "approval failed (Team A error)"
+                req,
+                approval_id,
+                False,
+                "approval failed (Team A error)",
             )
+
+        if (
+            result.get("status") != "approved"
+            or not result.get("credential_id")
+        ):
+            return self._record(
+                req,
+                approval_id,
+                False,
+                "approval failed",
+            )
+
+        self.api.credentials[key] = result["credential_id"]
+
+        return self._record(
+            req,
+            approval_id,
+            True,
+            "approved by human",
+        )
 
         if (
             result.get("status") != "approved"

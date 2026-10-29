@@ -1,8 +1,24 @@
+
 from datetime import datetime, timedelta, timezone
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+RUNTIME_SECRET = os.getenv("AGENTGUARD_RUNTIME_SECRET")
+TRUSTED_AGENT_ID = os.getenv("AGENTGUARD_TRUSTED_AGENT_ID")
+
+AGENT_SECRETS = {
+    TRUSTED_AGENT_ID: RUNTIME_SECRET,
+    "agent-280fc6c2": os.getenv("AGENTGUARD_EMAIL_AGENT_SECRET"),
+    "agent-d6456cfa": os.getenv("AGENTGUARD_RECORDS_AGENT_SECRET"),
+}
+
 import uuid
 from typing import Tuple, Optional
 
-from fastapi import APIRouter, Depends
+import secrets
+from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 
 from TeamA.app.database import get_db
@@ -14,10 +30,53 @@ from TeamA.app.models.database_models import (
     ResourceDB,
     CredentialDB,
     DelegationDB,
+    AgentRoleDB,
+    RolePermissionDB,
 )
+from TeamA.app.runtime_auth import verify_agent_runtime_secret
 from TeamA.app.routes.approvals import create_pending_approval
 
 router = APIRouter(prefix="/authorize", tags=["Authorization"])
+
+ACTION_CATEGORIES = {
+    "read": "Read",
+    "search": "Read",
+    "update": "Update",
+    "create": "Update",
+    "send": "Update",
+    "delete": "Delete",
+}
+
+
+def check_role_permission(
+    agent_id: str,
+    action: str,
+    db: Session
+) -> bool:
+    """Check whether an agent's assigned roles permit an action."""
+
+    required_permission = ACTION_CATEGORIES.get(action.lower())
+
+    # Unknown actions are denied by default.
+    if required_permission is None:
+        return False
+
+    assignments = db.query(AgentRoleDB).filter(
+        AgentRoleDB.agent_id == agent_id
+    ).all()
+
+    # No assigned role means no role-based access.
+    if not assignments:
+        return False
+
+    role_names = [assignment.role_name for assignment in assignments]
+
+    permission = db.query(RolePermissionDB).filter(
+        RolePermissionDB.role_name.in_(role_names),
+        RolePermissionDB.action == required_permission
+    ).first()
+
+    return permission is not None
 
 
 def check_delegation(
@@ -43,7 +102,7 @@ def check_delegation(
             # Handle ISO formatted strings with Z suffix cleanly
             exp_str = delegation.expires_at.replace("Z", "+00:00")
             expires_at = datetime.fromisoformat(exp_str)
-            
+
             # Normalize naive datetimes to UTC comparison
             now = datetime.now(timezone.utc) if expires_at.tzinfo else datetime.utcnow()
 
@@ -58,8 +117,41 @@ def check_delegation(
 @router.post("", response_model=AuthorizationResponse)
 def authorize(
     request: AuthorizationRequest,
+    x_runtime_secret: str | None = Header(default=None),
     db: Session = Depends(get_db)
 ):
+    
+    # Authenticate the requesting agent.
+    expected_secret = AGENT_SECRETS.get(request.agent_id)
+
+    if expected_secret is not None:
+        # Existing agents use their configured runtime secrets.
+        agent = db.get(AgentDB, request.agent_id)
+
+        if agent is None or agent.status != "active":
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid or inactive agent."
+            )
+
+        if (
+            not x_runtime_secret
+            or not secrets.compare_digest(
+                x_runtime_secret, expected_secret
+            )
+        ):
+            raise HTTPException(
+                status_code=401,
+                detail="Unauthorized agent: invalid authentication."
+            )
+    else:
+        # Newly registered agents use database-backed secrets.
+        verify_agent_runtime_secret(
+            request.agent_id,
+            x_runtime_secret,
+            db
+        )
+
     # 1. Validate agent exists in database
     agent = db.query(AgentDB).filter(
         AgentDB.agent_id == request.agent_id
@@ -71,6 +163,21 @@ def authorize(
             agent_id=request.agent_id,
             permission=f"{request.resource}:{request.action}",
             reason="Access denied: Agent identity does not exist.",
+            risk_level="UNKNOWN",
+        )
+
+    permission_value = f"{request.resource}:{request.action}"
+    # Enforce role-based access control (RBAC).
+    if not check_role_permission(
+        request.agent_id,
+        request.action,
+        db
+    ):
+        return AuthorizationResponse(
+            decision="DENY",
+            agent_id=request.agent_id,
+            permission=permission_value,
+            reason="Access denied: Agent's assigned role does not permit this action.",
             risk_level="UNKNOWN",
         )
 
@@ -91,10 +198,23 @@ def authorize(
 
     permission_value = f"{request.resource}:{request.action}"
 
-    # 3. Classify risk
+    # 3. Evaluate recent activity using trusted database records
+    five_minutes_ago = datetime.now() - timedelta(minutes=5)
+
+    recent_credentials = db.query(CredentialDB).filter(
+        CredentialDB.agent_id == request.agent_id,
+        CredentialDB.issued_at >= five_minutes_ago.isoformat()
+    ).count()
+
+    trusted_context = {
+        "verified_unusual_activity": recent_credentials >= 5
+    }
+
+    # Classify risk using server-verified context
     risk_level = classify_risk(
         request.resource,
-        request.action
+        request.action,
+        trusted_context
     )
 
     # 4. Check direct database permission

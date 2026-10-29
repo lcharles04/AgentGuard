@@ -10,8 +10,61 @@ from TeamA.app.routes.tools_resources import router as tools_resources_router
 
 from TeamA.app.database import Base, engine
 from TeamA.app.models import database_models
+from TeamA.app.routes.roles import router as roles_router
+from TeamA.app.database import SessionLocal
+from TeamA.app.models.database_models import RoleDB, RolePermissionDB
 
 Base.metadata.create_all(bind=engine)
+
+def initialize_default_roles():
+    """Create the default RBAC roles if they do not exist."""
+
+    default_roles = {
+        "Read-only": {
+            "description": "View permitted information and resources.",
+            "permissions": ["Read"],
+        },
+        "Modify": {
+            "description": "View and modify permitted information and resources.",
+            "permissions": ["Read", "Update"],
+        },
+        "Admin": {
+            "description": "Perform authorized administrative operations.",
+            "permissions": ["Read", "Update", "Delete"],
+        },
+    }
+
+    db = SessionLocal()
+
+    try:
+        for role_name, config in default_roles.items():
+            role = db.get(RoleDB, role_name)
+
+            if role is None:
+                db.add(RoleDB(
+                    name=role_name,
+                    description=config["description"]
+                ))
+
+                db.flush()
+
+                for action in config["permissions"]:
+                    db.add(RolePermissionDB(
+                        role_name=role_name,
+                        action=action
+                    ))
+
+        db.commit()
+
+    except Exception:
+        db.rollback()
+        raise
+
+    finally:
+        db.close()
+
+
+initialize_default_roles()
 
 
 def ensure_column(table, column, ddl):
@@ -37,7 +90,7 @@ app.include_router(credentials_router)
 app.include_router(approvals_router)
 app.include_router(delegations_router)
 app.include_router(tools_resources_router)
-
+app.include_router(roles_router)
 
 @app.get("/health")
 def health_check():

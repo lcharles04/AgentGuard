@@ -15,7 +15,7 @@ class RunResult:
 
 
 def _resource(params):
-    return str(params.get("resource") or "")
+    return str(params.get("resource") or params.get("path") or params.get("to") or "")
 
 
 def _new_request_id():

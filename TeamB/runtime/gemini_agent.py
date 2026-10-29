@@ -3,6 +3,10 @@ import os
 import json
 import random
 import time
+import getpass
+import secrets
+
+from dotenv import load_dotenv
 from google import genai
 
 from agent import Agent
@@ -15,8 +19,9 @@ from team_a_client import (
     setup_runtime_resources,
 )
 from team_audit_adapter import TeamAuditAdapter
-from tools import build_mock_registry
+from tools import build_mock_registry, build_real_registry
 
+load_dotenv()
 
 print("Starting Gemini...")
 
@@ -169,10 +174,23 @@ def ask_human(req, approval_id):
         f"{target}? (y/n) "
     )
 
-    return answer.strip().lower() == "y"
+    if answer.strip().lower() != "y":
+        return False
+
+    entered_secret = getpass.getpass("Administrator secret: ")
+    expected_secret = os.getenv("AGENTGUARD_ADMIN_SECRET")
+
+    if not expected_secret or not secrets.compare_digest(
+        entered_secret, expected_secret
+    ):
+        print("Administrator authentication failed.")
+        return False
+
+    return True
 
 
 print("\nConnecting to Team A...")
+
 
 api = TeamAApi("http://127.0.0.1:8000")
 setup_runtime_resources(api)
@@ -191,14 +209,15 @@ worker = Agent(
     agent_id,
     RuleBasedPlanner(),
     TeamAAuthzClient(api),
-    CredentialCheckedTools(
-        build_mock_registry(),
+        CredentialCheckedTools(
+        build_real_registry(),
         api,
         agent_id,
     ),
     audit,
     TeamAApprovalHandler(api, ask_human, audit),
 )
+
 
 print("\nSending request through Team B runtime to Team A...")
 print("Team A will make the authorization decision.")

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Header
 from datetime import datetime
 from typing import Optional
 from sqlalchemy import func
@@ -6,8 +6,55 @@ from sqlalchemy.orm import Session
 
 from TeamA.app.database import get_db
 from TeamA.app.models.database_models import CredentialDB
+import hashlib
+import secrets
+
+from TeamA.app.models.database_models import AgentDB
 
 router = APIRouter(prefix="/credentials", tags=["Credentials"])
+
+
+def verify_credential_access(
+    x_runtime_secret: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    from TeamA.app.routes.authorization import AGENT_SECRETS
+
+    if not x_runtime_secret:
+        raise HTTPException(
+            status_code=401,
+            detail="Missing authentication secret."
+        )
+
+    # Support existing environment-configured agents.
+    for agent_id, agent_secret in AGENT_SECRETS.items():
+        if (
+            agent_id
+            and agent_secret
+            and secrets.compare_digest(x_runtime_secret, agent_secret)
+        ):
+            agent = db.get(AgentDB, agent_id)
+
+            if agent is not None and agent.status == "active":
+                return agent_id
+
+    # Support newly registered agents with database-backed secrets.
+    supplied_hash = hashlib.sha256(
+        x_runtime_secret.encode("utf-8")
+    ).hexdigest()
+
+    agent = db.query(AgentDB).filter(
+        AgentDB.runtime_secret_hash == supplied_hash,
+        AgentDB.status == "active"
+    ).first()
+
+    if agent is not None:
+        return agent.agent_id
+
+    raise HTTPException(
+        status_code=401,
+        detail="Invalid authentication secret."
+    )
 
 
 def is_expired(cred: CredentialDB) -> bool:
@@ -17,7 +64,8 @@ def is_expired(cred: CredentialDB) -> bool:
 @router.get("/{credential_id}")
 def get_credential(
     credential_id: str,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    authenticated: str = Depends(verify_credential_access)
 ):
     cred = db.query(CredentialDB).filter(
         CredentialDB.credential_id == credential_id
@@ -27,6 +75,12 @@ def get_credential(
         raise HTTPException(
             status_code=404,
             detail="Credential not found"
+        )
+
+    if cred.agent_id != authenticated:
+        raise HTTPException(
+            status_code=403,
+            detail="You cannot access another agent's credential."
         )
 
     expired = is_expired(cred)
@@ -48,7 +102,8 @@ def get_credential(
 @router.post("/{credential_id}/revoke")
 def revoke_credential(
     credential_id: str,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    authenticated: str = Depends(verify_credential_access)
 ):
     cred = db.query(CredentialDB).filter(
         CredentialDB.credential_id == credential_id
@@ -59,6 +114,12 @@ def revoke_credential(
             status_code=404,
             detail="Credential not found"
         )
+
+    if cred.agent_id != authenticated:
+        raise HTTPException(
+        status_code=403,
+        detail="You cannot revoke another agent's credential."
+    )
 
     cred.revoked = 1
     db.commit()
@@ -74,9 +135,10 @@ def validate_credential(
     credential_id: str,
     resource: str,
     action: str,
-    agent_id: Optional[str] = None,  # if given, must match the agent it was issued to
-    consume: bool = True,            # False = dry run, doesn't burn the credential
-    db: Session = Depends(get_db)
+    agent_id: Optional[str] = None,
+    consume: bool = True,
+    db: Session = Depends(get_db),
+    authenticated: str = Depends(verify_credential_access)
 ):
     cred = db.query(CredentialDB).filter(
         CredentialDB.credential_id == credential_id
@@ -84,6 +146,12 @@ def validate_credential(
 
     if not cred:
         return {"valid": False, "reason": "credential not found"}
+
+    if cred.agent_id != authenticated:
+        return {
+            "valid": False,
+            "reason": "credential does not belong to authenticated agent"
+        }
 
     if bool(cred.revoked):
         return {"valid": False, "reason": "credential revoked"}

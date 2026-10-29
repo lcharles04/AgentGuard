@@ -27,14 +27,15 @@ class RuleBasedPlanner:
             if not resource or not action:
                 return None
 
+            params = request.get("params", {})
+
+            if not isinstance(params, dict):
+                return None
+
             return ToolCall(
                 resource,
                 action,
-                {
-                    "resource": resource,
-                    "action": action,
-                    "context": request.get("context", {})
-                }
+                params
             )
 
         except (json.JSONDecodeError, TypeError):

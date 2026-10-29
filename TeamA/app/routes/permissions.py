@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy.orm import Session
 
+from TeamA.app.admin_auth import require_admin
 from TeamA.app.database import get_db
 from TeamA.app.models.permission import PermissionAssignment
 from TeamA.app.models.database_models import AgentDB, PermissionDB
@@ -23,7 +24,8 @@ human_permissions = {
 @router.post("/assign")
 def assign_permission(
     permission: PermissionAssignment,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    admin: bool = Depends(require_admin)
 ):
     agent = db.query(AgentDB).filter(
         AgentDB.agent_id == permission.agent_id

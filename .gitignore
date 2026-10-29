@@ -9,9 +9,13 @@
 __pycache__/
 *.pyc
 
-# Local configuration and backups
+
+# Secret environment files
 .env
 .env.*
 !.env.example
-*.backupmfa-setup.png
+
+# Local configuration and backups
+*.backup
+mfa-setup.png
 TeamB/audit-ui/mfa-setup.png

@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 import uuid
 
+from TeamA.app.admin_auth import require_admin
 from TeamA.app.database import get_db, SessionLocal
 from TeamA.app.models.database_models import ApprovalDB, CredentialDB
 from TeamA.app.routes.permissions import human_permissions
@@ -91,7 +92,8 @@ def list_pending(db: Session = Depends(get_db)):
 def approve(
     approval_id: str,
     approver_id: str,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    admin: bool = Depends(require_admin)
 ):
     approval = db.query(ApprovalDB).filter(
         ApprovalDB.approval_id == approval_id
@@ -144,7 +146,8 @@ def approve(
 def deny(
     approval_id: str,
     approver_id: str,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    admin: bool = Depends(require_admin)
 ):
     approval = db.query(ApprovalDB).filter(
         ApprovalDB.approval_id == approval_id

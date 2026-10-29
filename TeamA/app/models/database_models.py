@@ -2,6 +2,7 @@ from sqlalchemy import Column, Integer, String, ForeignKey
 from TeamA.app.database import Base
 
 
+
 class AgentDB(Base):
     __tablename__ = "agents"
 
@@ -9,6 +10,8 @@ class AgentDB(Base):
     name = Column(String, nullable=False)
     description = Column(String, nullable=True)
     status = Column(String, default="active")
+    runtime_secret_hash = Column(String, nullable=True)
+
 
 
 class PermissionDB(Base):
@@ -90,3 +93,48 @@ class DelegationDB(Base):
     expires_at = Column(String, nullable=True)
     active = Column(Integer, default=1)
     created_at = Column(String, nullable=False)
+
+class RoleDB(Base):
+    __tablename__ = "roles"
+
+    name = Column(String, primary_key=True)
+    description = Column(String, nullable=False)
+
+
+class RolePermissionDB(Base):
+    __tablename__ = "role_permissions"
+
+    permission_id = Column(Integer, primary_key=True)
+    role_name = Column(
+        String,
+        ForeignKey("roles.name"),
+        nullable=False
+    )
+    action = Column(String, nullable=False)
+
+
+class AgentRoleDB(Base):
+    __tablename__ = "agent_roles"
+
+    assignment_id = Column(Integer, primary_key=True)
+    agent_id = Column(
+        String,
+        ForeignKey("agents.agent_id"),
+        nullable=False
+    )
+    role_name = Column(
+        String,
+        ForeignKey("roles.name"),
+        nullable=False
+    )
+
+
+class RoleActivityDB(Base):
+    __tablename__ = "role_activity"
+
+    activity_id = Column(Integer, primary_key=True)
+    agent_id = Column(String, nullable=False)
+    role = Column(String, nullable=False)
+    action = Column(String, nullable=False)
+    status = Column(String, nullable=False)
+    timestamp = Column(String, nullable=False)

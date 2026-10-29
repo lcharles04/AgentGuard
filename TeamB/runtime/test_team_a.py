@@ -13,6 +13,9 @@ import time
 from pathlib import Path
 
 import pytest
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 pytest.importorskip("fastapi")
 pytest.importorskip("sqlalchemy")
@@ -39,6 +42,15 @@ def base_url(tmp_path_factory):
     old = os.getcwd()
     os.chdir(tmp_path_factory.mktemp("team_a"))
     from TeamA.app.main import app
+
+    # Grant the registered test approver the mock resource scope.
+    # This is isolated to the integration test process.
+    from TeamA.app.routes.permissions import human_permissions
+    # Grant only the mock delete permission to the test approver.
+    human_permissions.setdefault("user-mgr-01", [])
+    if "mock_files:delete" not in human_permissions["user-mgr-01"]:
+        human_permissions["user-mgr-01"].append("mock_files:delete")
+
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
@@ -72,9 +84,35 @@ def records(tmp_path, monkeypatch):
 
 def make(base_url, perms=(), human=lambda req, aid: False):
     api = TeamAApi(base_url)
-    agent_id = api.register_agent("test-agent")
+    admin_secret = os.getenv("AGENTGUARD_ADMIN_SECRET")
+    if not admin_secret:
+        raise RuntimeError("AGENTGUARD_ADMIN_SECRET is not configured")
+
+    agent_id = api.register_agent(
+        "test-agent",
+        admin_secret=admin_secret
+    )
+    
+    # Assign the minimum RBAC role required by this test.
+    actions = {action.lower() for _, action in perms}
+
+    if "delete" in actions:
+        role = "Admin"
+    elif actions.intersection({"update", "create", "send"}):
+        role = "Modify"
+    else:
+        role = "Read-only"
+
+    api.assign_roles(
+        agent_id,
+        [role],
+        admin_secret=admin_secret
+    )
     for tool, action in perms:
-        api.assign_permission(agent_id, tool, action)
+        api.assign_permission(
+            agent_id, tool, action,
+            admin_secret=admin_secret
+        )
     audit = TeamAuditAdapter(decisions=api)
     agent = Agent(agent_id, RuleBasedPlanner(), TeamAAuthzClient(api),
                   CredentialCheckedTools(build_mock_registry(), api, agent_id),
@@ -84,7 +122,7 @@ def make(base_url, perms=(), human=lambda req, aid: False):
 
 def test_low_risk_allowed_runs_and_full_record_is_written(base_url, records):
     agent, _ = make(base_url, [("mock_files", "read")])
-    assert agent.run("read /docs/a.txt").status == "completed"
+    assert agent.run('{"resource":"mock_files","action":"read","params":{"path":"/docs/a.txt"}}').status == "completed"
     authz, done = records()
     assert authz["decision"] == "ALLOW" and authz["risk"] == "LOW"
     assert authz["result"] == "authorized, not yet executed"
@@ -98,7 +136,7 @@ def test_low_risk_allowed_runs_and_full_record_is_written(base_url, records):
 
 def test_no_permission_is_denied_and_never_runs(base_url, records):
     agent, _ = make(base_url)
-    assert agent.run("read /docs/a.txt").status == "denied"
+    assert agent.run('{"resource":"mock_files","action":"read","params":{"path":"/docs/a.txt"}}').status == "denied"
     rows = records()
     assert len(rows) == 1
     assert rows[0]["decision"] == "DENY" and rows[0]["result"] == "blocked"
@@ -107,14 +145,22 @@ def test_no_permission_is_denied_and_never_runs(base_url, records):
 
 def test_unregistered_resource_is_denied(base_url, records):
     api = TeamAApi(base_url)
-    agent_id = api.register_agent("x")
+    agent_id = api.register_agent(
+        "x",
+        admin_secret=os.environ["AGENTGUARD_ADMIN_SECRET"]
+    )
+    api.assign_roles(
+        agent_id,
+        ["Read-only"],
+        admin_secret=os.environ["AGENTGUARD_ADMIN_SECRET"]
+    )
     r = TeamAAuthzClient(api).authorize(AuthzRequest(agent_id, "not_registered", "read"))
     assert r.decision == "DENY" and "resource does not exist" in r.reason
 
 
 def test_high_risk_human_says_no(base_url, records):
     agent, api = make(base_url, [("mock_files", "delete")])
-    assert agent.run("delete /docs/a.txt").status == "pending_approval"
+    assert agent.run('{"resource":"mock_files","action":"delete","params":{"path":"/docs/a.txt"}}').status == "pending_approval"
     authz, denied = records()
     assert authz["decision"] == "REQUIRE_APPROVAL" and authz["risk"] == "HIGH"
     assert authz["approval"].startswith("pending (approval-")
@@ -126,7 +172,7 @@ def test_high_risk_human_says_no(base_url, records):
 
 def test_high_risk_runs_after_human_approves(base_url, records):
     agent, _ = make(base_url, [("mock_files", "delete")], human=lambda req, aid: True)
-    assert agent.run("delete /docs/a.txt").status == "completed"
+    assert agent.run('{"resource":"mock_files","action":"delete","params":{"path":"/docs/a.txt"}}').status == "completed"
     done = records()[-1]
     assert done["approval"].startswith("approved by human (approval-")
     assert done["result"] == "[mock deleted /docs/a.txt]"
@@ -155,7 +201,7 @@ def test_api_down_fails_closed(records):
     agent = Agent("agent-x", RuleBasedPlanner(), TeamAAuthzClient(api),
                   CredentialCheckedTools(build_mock_registry(), api, "agent-x"),
                   TeamAuditAdapter(decisions=api))
-    r = agent.run("read /docs/a.txt")
+    r = agent.run('{"resource":"mock_files","action":"read","params":{"path":"/docs/a.txt"}}')
     assert r.status == "denied" and "fail closed" in r.detail
     rows = records()
     assert rows[0]["decision"] == "DENY" and "fail closed" in rows[0]["reason"]
