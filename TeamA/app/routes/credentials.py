@@ -6,15 +6,19 @@ from sqlalchemy.orm import Session
 
 from TeamA.app.database import get_db
 from TeamA.app.models.database_models import CredentialDB
+import hashlib
+import secrets
+
+from TeamA.app.models.database_models import AgentDB
 
 router = APIRouter(prefix="/credentials", tags=["Credentials"])
+
 
 def verify_credential_access(
     x_runtime_secret: str | None = Header(default=None),
     db: Session = Depends(get_db),
 ):
     from TeamA.app.routes.authorization import AGENT_SECRETS
-    import secrets
 
     if not x_runtime_secret:
         raise HTTPException(
@@ -22,16 +26,36 @@ def verify_credential_access(
             detail="Missing authentication secret."
         )
 
+    # Support existing environment-configured agents.
     for agent_id, agent_secret in AGENT_SECRETS.items():
-        if agent_secret and secrets.compare_digest(
-            x_runtime_secret, agent_secret
+        if (
+            agent_id
+            and agent_secret
+            and secrets.compare_digest(x_runtime_secret, agent_secret)
         ):
-            return agent_id
+            agent = db.get(AgentDB, agent_id)
+
+            if agent is not None and agent.status == "active":
+                return agent_id
+
+    # Support newly registered agents with database-backed secrets.
+    supplied_hash = hashlib.sha256(
+        x_runtime_secret.encode("utf-8")
+    ).hexdigest()
+
+    agent = db.query(AgentDB).filter(
+        AgentDB.runtime_secret_hash == supplied_hash,
+        AgentDB.status == "active"
+    ).first()
+
+    if agent is not None:
+        return agent.agent_id
 
     raise HTTPException(
         status_code=401,
         detail="Invalid authentication secret."
     )
+
 
 def is_expired(cred: CredentialDB) -> bool:
     return datetime.now() > datetime.fromisoformat(cred.expires_at)

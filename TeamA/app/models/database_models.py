@@ -2,6 +2,7 @@ from sqlalchemy import Column, Integer, String, ForeignKey
 from TeamA.app.database import Base
 
 
+
 class AgentDB(Base):
     __tablename__ = "agents"
 
@@ -9,6 +10,8 @@ class AgentDB(Base):
     name = Column(String, nullable=False)
     description = Column(String, nullable=True)
     status = Column(String, default="active")
+    runtime_secret_hash = Column(String, nullable=True)
+
 
 
 class PermissionDB(Base):

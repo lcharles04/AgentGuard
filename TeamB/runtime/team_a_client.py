@@ -40,6 +40,7 @@ class TeamAApi:
         self.credentials = {}  # (agent_id, tool, action) -> credential_id
         self.approvals = {}    # (agent_id, tool, action) -> approval_id
         self.details = {}      # (agent_id, tool, action) -> fields for the audit trail
+        self.agent_secrets = {}
 
     def lookup(self, agent_id, tool, action):
         """Team A's latest decision details, read by TeamAuditAdapter."""
@@ -55,18 +56,29 @@ class TeamAApi:
         data = json.dumps(body).encode() if body is not None else None
         headers = {"Content-Type": "application/json"}
 
+        
         if admin_secret is not None:
             admin_paths = (
                 path == "/agents/"
                 or path == "/permissions/assign"
                 or (
+                    method == "PUT"
+                    and path.startswith("/agents/")
+                    and path.endswith("/roles")
+                )
+                or (
                     path.startswith("/approvals/")
                     and path.endswith(("/approve", "/deny"))
                 )
             )
+
             if not admin_paths:
-                raise TeamAError("Administrator credentials are not allowed for this endpoint.")
+                raise TeamAError(
+                    "Administrator credentials are not allowed for this endpoint."
+                )
+
             headers["X-Admin-Secret"] = admin_secret
+
 
         if path in ("/authorize", "/credentials/validate"):
             agent_id = (body.get("agent_id") if isinstance(body, dict) else None) if path == "/authorize" else (query.get("agent_id") if query else None)
@@ -77,7 +89,10 @@ class TeamAApi:
                 "agent-d6456cfa": os.getenv("AGENTGUARD_RECORDS_AGENT_SECRET"),
             }
 
-            runtime_secret = agent_secrets.get(agent_id)
+            runtime_secret = self.agent_secrets.get(agent_id)
+
+            if not runtime_secret:
+                runtime_secret = agent_secrets.get(agent_id)
 
             if not runtime_secret:
                 raise TeamAError(
@@ -109,13 +124,40 @@ class TeamAApi:
     def health(self):
         return self._send("GET", "/health")
 
+    
+    
     def register_agent(self, name, description="", *, admin_secret):
-        return self._send(
+        response = self._send(
             "POST",
             "/agents/",
-            {"name": name, "description": description},
+            body={
+                "name": name,
+                "description": description
+            },
             admin_secret=admin_secret
-        )["agent_id"]
+        )
+
+        agent_id = response["agent_id"]
+        runtime_secret = response["runtime_secret"]
+
+        # Store the runtime secret in memory.
+        self.agent_secrets[agent_id] = runtime_secret
+
+        return agent_id
+
+
+
+    def assign_roles(self, agent_id, roles, *, admin_secret):
+        """Assign RBAC roles to a registered agent."""
+        response = self._send(
+            "PUT",
+            f"/agents/{agent_id}/roles",
+            body={"roles": roles},
+            admin_secret=admin_secret
+        )
+
+        return response
+
 
     def assign_permission(self, agent_id, resource, action, *, admin_secret):
         return self._send(
@@ -166,14 +208,6 @@ class TeamAApi:
                 "agent_id": agent_id,
             },
         )
-    def approve(self, approval_id, approver_id=DEFAULT_APPROVER_ID):
-        return self._send("POST", f"/approvals/{quote(approval_id)}/approve",
-                          query={"approver_id": approver_id})
-
-    def deny(self, approval_id, approver_id=DEFAULT_APPROVER_ID):
-        return self._send("POST", f"/approvals/{quote(approval_id)}/deny",
-                          query={"approver_id": approver_id})
-
     def validate(self, credential_id, resource, action, agent_id=None):
         query = {"credential_id": credential_id, "resource": resource, "action": action}
         if agent_id is not None:
@@ -268,22 +302,15 @@ class TeamAApprovalHandler:
                 )
 
             if not self.ask_human(req, approval_id):
-                self.api.deny(
-                    approval_id,
-                    admin_secret,
-                    self.approver_id,
-                )
+                self.api.deny(approval_id, admin_secret, self.approver_id)
                 return self._record(
                     req, approval_id, False,
                     "denied by human"
                 )
 
-            r = self.api.approve(
-                approval_id,
-                admin_secret,
-                self.approver_id,
-            )
-        except TeamAError:
+            r = self.api.approve(approval_id, admin_secret, self.approver_id)
+        except TeamAError as exc:
+            print("APPROVAL API ERROR:", str(exc))
             return self._record(req, approval_id, False, "approval failed (Team A error)")
         if r.get("status") != "approved" or not r.get("credential_id"):
             return self._record(req, approval_id, False, "approval failed")

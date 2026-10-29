@@ -33,7 +33,7 @@ from TeamA.app.models.database_models import (
     AgentRoleDB,
     RolePermissionDB,
 )
-
+from TeamA.app.runtime_auth import verify_agent_runtime_secret
 from TeamA.app.routes.approvals import create_pending_approval
 
 router = APIRouter(prefix="/authorize", tags=["Authorization"])
@@ -120,17 +120,36 @@ def authorize(
     x_runtime_secret: str | None = Header(default=None),
     db: Session = Depends(get_db)
 ):
-        # Verify the requesting agent's authentication secret.
+    
+    # Authenticate the requesting agent.
     expected_secret = AGENT_SECRETS.get(request.agent_id)
 
-    if (
-        not expected_secret
-        or not x_runtime_secret
-        or not secrets.compare_digest(x_runtime_secret, expected_secret)
-    ):
-        raise HTTPException(
-            status_code=401,
-            detail="Unauthorized agent: invalid or missing authentication."
+    if expected_secret is not None:
+        # Existing agents use their configured runtime secrets.
+        agent = db.get(AgentDB, request.agent_id)
+
+        if agent is None or agent.status != "active":
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid or inactive agent."
+            )
+
+        if (
+            not x_runtime_secret
+            or not secrets.compare_digest(
+                x_runtime_secret, expected_secret
+            )
+        ):
+            raise HTTPException(
+                status_code=401,
+                detail="Unauthorized agent: invalid authentication."
+            )
+    else:
+        # Newly registered agents use database-backed secrets.
+        verify_agent_runtime_secret(
+            request.agent_id,
+            x_runtime_secret,
+            db
         )
 
     # 1. Validate agent exists in database

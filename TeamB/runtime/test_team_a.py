@@ -42,6 +42,15 @@ def base_url(tmp_path_factory):
     old = os.getcwd()
     os.chdir(tmp_path_factory.mktemp("team_a"))
     from TeamA.app.main import app
+
+    # Grant the registered test approver the mock resource scope.
+    # This is isolated to the integration test process.
+    from TeamA.app.routes.permissions import human_permissions
+    # Grant only the mock delete permission to the test approver.
+    human_permissions.setdefault("user-mgr-01", [])
+    if "mock_files:delete" not in human_permissions["user-mgr-01"]:
+        human_permissions["user-mgr-01"].append("mock_files:delete")
+
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
@@ -83,6 +92,22 @@ def make(base_url, perms=(), human=lambda req, aid: False):
         "test-agent",
         admin_secret=admin_secret
     )
+    
+    # Assign the minimum RBAC role required by this test.
+    actions = {action.lower() for _, action in perms}
+
+    if "delete" in actions:
+        role = "Admin"
+    elif actions.intersection({"update", "create", "send"}):
+        role = "Modify"
+    else:
+        role = "Read-only"
+
+    api.assign_roles(
+        agent_id,
+        [role],
+        admin_secret=admin_secret
+    )
     for tool, action in perms:
         api.assign_permission(
             agent_id, tool, action,
@@ -120,7 +145,15 @@ def test_no_permission_is_denied_and_never_runs(base_url, records):
 
 def test_unregistered_resource_is_denied(base_url, records):
     api = TeamAApi(base_url)
-    agent_id = api.register_agent("x")
+    agent_id = api.register_agent(
+        "x",
+        admin_secret=os.environ["AGENTGUARD_ADMIN_SECRET"]
+    )
+    api.assign_roles(
+        agent_id,
+        ["Read-only"],
+        admin_secret=os.environ["AGENTGUARD_ADMIN_SECRET"]
+    )
     r = TeamAAuthzClient(api).authorize(AuthzRequest(agent_id, "not_registered", "read"))
     assert r.decision == "DENY" and "resource does not exist" in r.reason
 

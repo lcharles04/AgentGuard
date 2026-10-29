@@ -42,6 +42,18 @@ def build_mock_registry():
     reg = ToolRegistry()
 
     reg.register(
+        "mock_files",
+        "read",
+        lambda **params: f"[mock contents of {params.get('path', '')}]"
+    )
+
+    reg.register(
+        "mock_files",
+        "delete",
+        lambda **params: f"[mock deleted {params.get('path', '')}]"
+    )
+
+    reg.register(
         "public_file",
         "read",
         lambda **params: "[mock contents of public_file]"
