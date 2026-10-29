@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from TeamA.app.routes.agents import router as agents_router
 from TeamA.app.routes.permissions import router as permissions_router
@@ -77,10 +78,21 @@ def ensure_column(table, column, ddl):
 
 ensure_column("credentials", "used", "INTEGER DEFAULT 0")
 ensure_column("approvals", "decided_by", "TEXT")
+ensure_column("agents", "runtime_secret_hash", "TEXT")
 
 app = FastAPI(
     title="AgentGuard Team A API",
     description="Identity, Policy, and Approval Service"
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ],
+    allow_credentials=False,
+    allow_methods=["GET", "PUT", "OPTIONS"],
+    allow_headers=["Content-Type", "X-Admin-Secret"],
 )
 
 app.include_router(agents_router)

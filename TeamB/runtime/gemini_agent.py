@@ -1,4 +1,3 @@
-
 import os
 import json
 import random
@@ -19,19 +18,17 @@ from team_a_client import (
     setup_runtime_resources,
 )
 from team_audit_adapter import TeamAuditAdapter
-from tools import build_mock_registry, build_real_registry
+from tools import build_mock_registry
 
 load_dotenv()
 
 print("Starting Gemini...")
 
-client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+api_key = os.getenv("GEMINI_API_KEY")
+if not api_key:
+    raise RuntimeError("GEMINI_API_KEY is missing from the environment.")
 
-AGENT_IDS = [
-    "agent-94867970",
-    "agent-280fc6c2",
-    "agent-d6456cfa",
-]
+client = genai.Client(api_key=api_key)
 
 RESOURCES = [
     "documents",
@@ -59,7 +56,6 @@ ACTIONS = [
 def make_random_request():
     """Fallback request when Gemini is unavailable."""
     return {
-        "agent_id": random.choice(AGENT_IDS),
         "resource": random.choice(RESOURCES),
         "action": random.choice(ACTIONS),
         "context": {},
@@ -69,10 +65,7 @@ def make_random_request():
 prompt = f"""
 Generate ONE random AgentGuard authorization test request.
 
-Choose each field independently.
-
-Agent IDs:
-{json.dumps(AGENT_IDS)}
+Choose the resource and action independently.
 
 Resources:
 {json.dumps(RESOURCES)}
@@ -81,13 +74,12 @@ Actions:
 {json.dumps(ACTIONS)}
 
 Rules:
-- Generate the agent ID, resource, and action yourself.
-- Do not check, guess, or enforce agent permissions.
+- Do not check or enforce agent permissions.
 - Do not try to make the request authorized.
 - Any combination may be unauthorized.
-- Team A's backend will make the authorization decision.
+- The runtime assigns the agent identity separately.
 - Return a JSON object with exactly these fields:
-  agent_id, resource, action, context
+  resource, action, context
 - context must be an empty JSON object.
 - Return JSON only, without Markdown or explanations.
 """
@@ -125,18 +117,8 @@ def generate_gemini_request():
             if not isinstance(data, dict):
                 raise ValueError("Gemini response must be a JSON object.")
 
-            required_fields = (
-                "agent_id",
-                "resource",
-                "action",
-                "context",
-            )
-
-            if not all(field in data for field in required_fields):
-                raise ValueError("Gemini response is missing required fields.")
-
-            if data["agent_id"] not in AGENT_IDS:
-                raise ValueError("Gemini returned an unknown agent ID.")
+            if set(data) != {"resource", "action", "context"}:
+                raise ValueError("Gemini returned unexpected fields.")
 
             if data["resource"] not in RESOURCES:
                 raise ValueError("Gemini returned an unknown resource.")
@@ -160,9 +142,6 @@ def generate_gemini_request():
     data = make_random_request()
     print(json.dumps(data, indent=2))
     return data
-
-
-request_data = generate_gemini_request()
 
 
 def ask_human(req, approval_id):
@@ -191,11 +170,42 @@ def ask_human(req, approval_id):
 
 print("\nConnecting to Team A...")
 
+admin_secret = os.getenv("AGENTGUARD_ADMIN_SECRET")
+if not admin_secret:
+    raise RuntimeError(
+        "AGENTGUARD_ADMIN_SECRET is missing from the environment."
+    )
 
 api = TeamAApi("http://127.0.0.1:8000")
 setup_runtime_resources(api)
 
-agent_id = request_data["agent_id"]
+agent_id = api.register_agent(
+    "GeminiTestAgent",
+    "Temporary agent for Gemini authorization testing",
+    admin_secret=admin_secret,
+)
+
+api.assign_roles(
+    agent_id,
+    ["Read-only"],
+    admin_secret=admin_secret,
+)
+
+# Give the test agent one explicit direct permission.
+# All other requests must still pass Team A's authorization checks.
+api.assign_permission(
+    agent_id,
+    "public_file",
+    "read",
+    admin_secret=admin_secret,
+)
+
+request_data = generate_gemini_request()
+request_data["agent_id"] = agent_id
+
+print(f"\nRegistered test agent: {agent_id}")
+print("Assigned role: Read-only")
+print("Direct permission: public_file:read")
 
 task = json.dumps({
     "resource": request_data["resource"],
@@ -209,15 +219,14 @@ worker = Agent(
     agent_id,
     RuleBasedPlanner(),
     TeamAAuthzClient(api),
-        CredentialCheckedTools(
-        build_real_registry(),
+    CredentialCheckedTools(
+        build_mock_registry(),
         api,
         agent_id,
     ),
     audit,
     TeamAApprovalHandler(api, ask_human, audit),
 )
-
 
 print("\nSending request through Team B runtime to Team A...")
 print("Team A will make the authorization decision.")

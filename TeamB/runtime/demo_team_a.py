@@ -9,6 +9,7 @@
 """
 import os
 import sys
+import json
 
 from agent import Agent
 from planner import RuleBasedPlanner
@@ -34,26 +35,74 @@ def build_agent(api, agent_id):
 
 def main():
     api = TeamAApi(os.environ.get("TEAM_A_URL", "http://127.0.0.1:8000"))
+
     try:
         api.health()
     except TeamAError as e:
         sys.exit(f"{e}\nStart Team A first, from the repo root: python3 run.py")
 
+    admin_secret = os.getenv("AGENTGUARD_ADMIN_SECRET")
+    if not admin_secret:
+        sys.exit("AGENTGUARD_ADMIN_SECRET is not configured")
+
     setup_runtime_resources(api)
-    worker = api.register_agent("runtime-demo", "Team B runtime demo agent")
-    for tool, action in [("mock_files", "read"), ("mock_email", "send"), ("mock_files", "delete")]:
-        api.assign_permission(worker, tool, action)
-    stranger = api.register_agent("no-permissions", "Agent with no permissions")
+
+    worker = api.register_agent(
+        "runtime-demo",
+        "Team B runtime demo agent",
+        admin_secret=admin_secret,
+    )
+
+    for tool, action in [
+        ("mock_files", "read"),
+        ("company_email", "send"),
+        ("mock_files", "delete"),
+    ]:
+        api.assign_permission(
+            worker,
+            tool,
+            action,
+            admin_secret=admin_secret,
+        )
+    api.assign_roles(
+        worker,
+        ["Admin"],
+        admin_secret=admin_secret,
+    )
+
+    stranger = api.register_agent(
+        "no-permissions",
+        "Agent with no permissions",
+        admin_secret=admin_secret,
+    )
+
     print(f"Registered {worker} (read, send, delete) and {stranger} (nothing)\n")
 
     a = build_agent(api, worker)
     b = build_agent(api, stranger)
+
     runs = [
-        (a, "read /docs/report.txt"),         # LOW risk    -> ALLOW, runs
-        (a, "email bob@example.com status"),  # MEDIUM risk -> ALLOW, runs
-        (a, "delete /docs/old.txt"),          # HIGH risk   -> asks a human
-        (b, "read /docs/report.txt"),         # no permission -> DENY
-        (a, "hello"),                         # no tool -> no_action
+        (a, json.dumps({
+            "resource": "mock_files",
+            "action": "read",
+            "params": {"path": "/docs/report.txt"},
+        })),
+        (a, json.dumps({
+            "resource": "company_email",
+            "action": "send",
+            "params": {"to": "bob@example.com", "body": "status"},
+        })),
+        (a, json.dumps({
+            "resource": "mock_files",
+            "action": "delete",
+            "params": {"path": "/docs/old.txt"},
+        })),
+        (b, json.dumps({
+            "resource": "mock_files",
+            "action": "read",
+            "params": {"path": "/docs/report.txt"},
+        })),
+        (a, "hello"),
     ]
     for agent, task in runs:
         print(f"{agent.agent_id}: {task}")

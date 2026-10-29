@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import "./App.css";
 
 const API_URL = "http://127.0.0.1:8001";
+const ROLE_API_URL = import.meta.env.VITE_ROLE_API_URL;
+const ADMIN_SECRET = import.meta.env.VITE_AGENTGUARD_ADMIN_SECRET;
 const TOKEN_KEY = "agentguard_demo_token";
 const RECORDS_PER_PAGE = 10;
 
@@ -242,6 +244,73 @@ function App() {
   const [roleHistory, setRoleHistory] = useState([]);
   const [roleMessage, setRoleMessage] = useState("");
   const [pendingAdmin, setPendingAdmin] = useState(false);
+const currentAgent = AGENTS.find((agent) => agent.id === selectedAgent);
+useEffect(() => {
+  async function loadRoleHistory() {
+    try {
+      const response = await fetch(`${ROLE_API_URL}/role-activity`, {
+        headers: {
+          "X-Admin-Secret": ADMIN_SECRET,
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to load role activity.");
+      }
+
+      const data = await response.json();
+
+      setRoleHistory(
+        (data.activity || []).map((entry, index) => {
+          const agent = AGENTS.find(
+            (item) => item.id === entry.agent_id
+          );
+
+          return {
+            id: `${entry.timestamp}-${entry.agent_id}-${entry.role}-${index}`,
+            agentId: entry.agent_id,
+            agentName: agent?.name || entry.agent_id,
+            role: entry.role,
+            action: entry.action,
+            status: entry.status,
+            timestamp: new Date(entry.timestamp).toLocaleString(),
+          };
+        })
+      );
+    } catch (error) {
+      console.error("Error loading role activity:", error);
+    }
+  }
+
+  loadRoleHistory();
+}, []);
+
+useEffect(() => {
+  async function loadAgentRoles() {
+    try {
+      const results = await Promise.all(
+        AGENTS.map(async (agent) => {
+          const response = await fetch(
+            `${ROLE_API_URL}/agents/${agent.id}/roles`
+          );
+
+          if (!response.ok) {
+            throw new Error(`Failed to load roles for ${agent.name}`);
+          }
+
+          const data = await response.json();
+          return [agent.id, data.roles || []];
+        })
+      );
+
+      setRoleDrafts(Object.fromEntries(results));
+    } catch (error) {
+      console.error("Error loading saved roles:", error);
+    }
+  }
+
+  loadAgentRoles();
+}, []);
 
   function handleLogin(accessToken) {
     sessionStorage.setItem(TOKEN_KEY, accessToken);
@@ -427,8 +496,8 @@ function App() {
 
     URL.revokeObjectURL(url);
   }
-
-  function getAgentRoles(agentId) {
+function getAgentRoles
+  (agentId) {
     return roleDrafts[agentId] || [];
   }
 
@@ -496,34 +565,63 @@ function App() {
 
     setPendingAdmin(false);
     setRoleMessage(
-      "Admin role added to the current session. Confirm your changes to record the selections in this session. Backend enforcement is not connected."
+      "Admin role added to pending changes. Click Confirm Changes to save it to the backend."
     );
   }
 
-  function confirmRoleChanges() {
-    const pendingHistory = roleHistory.map((entry) => {
-      if (entry.status !== "Pending confirmation") return entry;
+ async function confirmRoleChanges() {
+  setRoleMessage("");
 
-      return {
-        ...entry,
-        status:
-          entry.role === "Admin" && entry.action === "Admin role requested"
-            ? "Requested"
-            : "Confirmed in session",
-      };
-    });
+  try {
+    const response = await fetch(
+      `${ROLE_API_URL}/agents/${selectedAgent}/roles`,
+      {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Admin-Secret": ADMIN_SECRET,
+        },
+        body: JSON.stringify({
+          roles: getAgentRoles(selectedAgent),
+        }),
+      }
+    );
 
-    setRoleHistory(pendingHistory);
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        data.detail || `Failed to save roles (${response.status}).`
+      );
+    }
+
+    setRoleHistory((previous) =>
+      previous.map((entry) => {
+        if (
+          entry.agentId !== selectedAgent ||
+          entry.status !== "Pending confirmation"
+        ) {
+          return entry;
+        }
+
+        return {
+          ...entry,
+          status: "Saved to backend",
+        };
+      })
+    );
+
     setRoleMessage(
-      "Changes confirmed for this session. They have not been saved to the backend."
+      `Roles saved successfully for ${currentAgent?.name || selectedAgent}.`
     );
+  } catch (error) {
+    setRoleMessage(`Could not save roles: ${error.message}`);
   }
-
+}
   if (!token) {
     return <Login onLogin={handleLogin} />;
   }
 
-  const currentAgent = AGENTS.find((agent) => agent.id === selectedAgent);
 
   return (
     <div className="app-shell">
@@ -723,8 +821,7 @@ function App() {
 
                       <div className="role-actions">
                         <p className="role-save-note">
-                          Changes are held in this session until the backend
-                          integration is implemented.
+                          Changes are saved to the backend when you confirm them.
                         </p>
 
                         <button
