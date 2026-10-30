@@ -33,24 +33,14 @@ if not api_key:
 client = genai.Client(api_key=api_key)
 
 RESOURCES = [
-    "documents",
     "public_file",
-    "reports",
-    "research_notes",
     "company_email",
-    "contacts",
-    "email_drafts",
-    "email_history",
     "protected_record",
-    "records_archive",
 ]
 
 ACTIONS = [
     "read",
-    "search",
-    "create",
     "send",
-    "update",
     "delete",
 ]
 
@@ -88,15 +78,15 @@ Rules:
 
 
 def generate_gemini_request():
-    """Try Gemini up to three times before using a random fallback."""
+    """Try Gemini up to five times before using a random fallback."""
 
-    for attempt in range(1, 4):
+    for attempt in range(1, 6):
         try:
             if attempt > 1:
                 wait_seconds = 2 ** (attempt - 2)
                 print(
                     f"Retrying Gemini in {wait_seconds} "
-                    f"seconds (attempt {attempt}/3)..."
+                    f"seconds (attempt {attempt}/5)..."
                 )
                 time.sleep(wait_seconds)
 
@@ -136,9 +126,9 @@ def generate_gemini_request():
             return data
 
         except Exception as error:
-            print(f"\nGemini attempt {attempt}/3 failed: {error}")
+            print(f"\nGemini attempt {attempt}/5 failed: {error}")
 
-    print("\nGemini failed after 3 attempts.")
+    print("\nGemini failed after 5 attempts.")
     print("Using a random fallback request instead.")
 
     data = make_random_request()

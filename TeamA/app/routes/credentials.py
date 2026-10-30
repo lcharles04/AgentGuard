@@ -6,9 +6,7 @@ from sqlalchemy.orm import Session
 
 from TeamA.app.database import get_db
 from TeamA.app.models.database_models import CredentialDB
-import hashlib
-import secrets
-
+from TeamA.app.runtime_auth import verify_agent_runtime_secret
 from TeamA.app.models.database_models import AgentDB
 
 router = APIRouter(prefix="/credentials", tags=["Credentials"])
@@ -18,25 +16,31 @@ def verify_credential_access(
     x_runtime_secret: str | None = Header(default=None),
     db: Session = Depends(get_db),
 ):
-    from TeamA.app.routes.authorization import AGENT_SECRETS
-
     if not x_runtime_secret:
         raise HTTPException(
             status_code=401,
             detail="Missing authentication secret."
         )
 
-    # Support existing environment-configured agents.
-    for agent_id, agent_secret in AGENT_SECRETS.items():
-        if (
-            agent_id
-            and agent_secret
-            and secrets.compare_digest(x_runtime_secret, agent_secret)
-        ):
-            agent = db.get(AgentDB, agent_id)
+    from hashlib import sha256
+    from secrets import compare_digest
 
-            if agent is not None and agent.status == "active":
-                return agent_id
+    supplied_hash = sha256(
+        x_runtime_secret.encode("utf-8")
+    ).hexdigest()
+
+    agent = db.query(AgentDB).filter(
+        AgentDB.runtime_secret_hash == supplied_hash,
+        AgentDB.status == "active"
+    ).first()
+
+    if agent is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid authentication secret."
+        )
+
+    return agent.agent_id
 
     # Support newly registered agents with database-backed secrets.
     supplied_hash = hashlib.sha256(

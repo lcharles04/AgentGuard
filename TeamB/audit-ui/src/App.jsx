@@ -410,8 +410,20 @@ useEffect(() => {
 
   // Filter all records before applying pagination.
   const filteredRecords = records.filter((record) => {
+    const isDenied =
+      record.decision === "DENY" ||
+      record.result === "blocked: human denied approval";
+    const isAllowed =
+      record.decision === "ALLOW" ||
+      (record.decision === "REQUIRE_APPROVAL" &&
+        record.result?.startsWith("[mock"));
+
     const matchesDecision =
-      decisionFilter === "ALL" || record.decision === decisionFilter;
+      decisionFilter === "ALL" ||
+      (decisionFilter === "DENY" && isDenied) ||
+      (decisionFilter === "ALLOW" && isAllowed) ||
+      (decisionFilter === "REQUIRE_APPROVAL" &&
+        record.result === "waiting for human approval");
 
     const searchableText = [
       record.request_id,
@@ -448,10 +460,20 @@ useEffect(() => {
     filteredRecords.length
   );
 
-  const allowed = records.filter((r) => r.decision === "ALLOW").length;
-  const denied = records.filter((r) => r.decision === "DENY").length;
+  const allowed = records.filter(
+    (r) =>
+      r.decision === "ALLOW" ||
+      (r.decision === "REQUIRE_APPROVAL" && r.result?.startsWith("[mock"))
+  ).length;
+
+  const denied = records.filter(
+    (r) =>
+      r.decision === "DENY" ||
+      r.result === "blocked: human denied approval"
+  ).length;
+
   const approval = records.filter(
-    (r) => r.decision === "REQUIRE_APPROVAL"
+    (r) => r.result === "waiting for human approval"
   ).length;
 
   function exportCSV() {
@@ -1092,10 +1114,29 @@ function getAgentRoles
                         </td>
                         <td>
                           <span
-                            className={`decision ${record.decision.toLowerCase()}`}
+                            className={`decision ${
+                              record.result === "waiting for human approval"
+                                ? "require_approval"
+                                : record.result === "blocked: human denied approval" ||
+                                  record.decision === "DENY"
+                                ? "deny"
+                                : record.decision === "ALLOW" ||
+                                  (record.decision === "REQUIRE_APPROVAL" &&
+                                    record.result?.startsWith("[mock"))
+                                ? "allow"
+                                : record.decision.toLowerCase()
+                            }`}
                           >
-                            {record.decision === "REQUIRE_APPROVAL"
+                            {record.result === "waiting for human approval"
                               ? "REQUIRES APPROVAL"
+                              : record.result === "blocked: human denied approval" ||
+                                record.decision === "DENY"
+                              ? "DENIED"
+                              : record.decision === "ALLOW"
+                              ? "ALLOWED"
+                              : record.decision === "REQUIRE_APPROVAL" &&
+                                record.result?.startsWith("[mock")
+                              ? "COMPLETED"
                               : record.decision}
                           </span>
                         </td>
