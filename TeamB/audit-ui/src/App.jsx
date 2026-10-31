@@ -6,6 +6,7 @@ const ROLE_API_URL = import.meta.env.VITE_ROLE_API_URL;
 const ADMIN_SECRET = import.meta.env.VITE_AGENTGUARD_ADMIN_SECRET;
 const TOKEN_KEY = "agentguard_demo_token";
 const RECORDS_PER_PAGE = 10;
+const ROLE_HISTORY_PER_PAGE = 10;
 
 const AVAILABLE_ROLES = [
   {
@@ -243,8 +244,26 @@ function App() {
   const [roleDrafts, setRoleDrafts] = useState({});
   const [roleHistory, setRoleHistory] = useState([]);
   const [roleMessage, setRoleMessage] = useState("");
+  const [roleHistoryPage, setRoleHistoryPage] = useState(1);
   const [pendingAdmin, setPendingAdmin] = useState(false);
 const currentAgent = AGENTS.find((agent) => agent.id === selectedAgent);
+const roleHistoryTotalPages = Math.max(
+  1,
+  Math.ceil(roleHistory.length / ROLE_HISTORY_PER_PAGE)
+);
+
+const safeRoleHistoryPage = Math.min(
+  roleHistoryPage,
+  roleHistoryTotalPages
+);
+
+const roleHistoryStartIndex =
+  (safeRoleHistoryPage - 1) * ROLE_HISTORY_PER_PAGE;
+
+const paginatedRoleHistory = roleHistory.slice(
+  roleHistoryStartIndex,
+  roleHistoryStartIndex + ROLE_HISTORY_PER_PAGE
+);
 useEffect(() => {
   async function loadRoleHistory() {
     try {
@@ -905,7 +924,7 @@ function getAgentRoles
                     </thead>
 
                     <tbody>
-                      {roleHistory.map((entry) => (
+                      {paginatedRoleHistory.map((entry) => (
                         <tr key={entry.id}>
                           <td>{entry.timestamp}</td>
                           <td>
@@ -914,7 +933,21 @@ function getAgentRoles
                               {entry.agentId}
                             </span>
                           </td>
-                          <td>{entry.role}</td>
+                          <td>
+  <span
+    className={`role-history-badge ${
+      entry.role?.toLowerCase() === "read-only"
+        ? "read-only"
+        : entry.role?.toLowerCase() === "modify"
+        ? "modify"
+        : entry.role?.toLowerCase() === "admin"
+        ? "admin"
+        : ""
+    }`}
+  >
+    {entry.role}
+  </span>
+</td>
                           <td>{entry.action}</td>
                           <td>
                             <span className="role-history-status">
@@ -925,9 +958,68 @@ function getAgentRoles
                       ))}
                     </tbody>
                   </table>
-                </div>
+                                </div>
               )}
+
+            {roleHistory.length > ROLE_HISTORY_PER_PAGE && (
+  <div className="pagination">
+    <span className="pagination-info">
+      Showing {roleHistoryStartIndex + 1}–
+      {Math.min(
+        roleHistoryStartIndex + ROLE_HISTORY_PER_PAGE,
+        roleHistory.length
+      )}{" "}
+      of {roleHistory.length} events
+    </span>
+
+    <div className="pagination-controls">
+      <button
+        type="button"
+        className="pagination-button"
+        onClick={() =>
+          setRoleHistoryPage((page) => Math.max(1, page - 1))
+        }
+        disabled={safeRoleHistoryPage === 1}
+      >
+        ← Previous
+      </button>
+
+      {Array.from(
+        { length: roleHistoryTotalPages },
+        (_, index) => index + 1
+      ).map((page) => (
+        <button
+          type="button"
+          key={page}
+          className={`pagination-button pagination-number ${
+            safeRoleHistoryPage === page ? "active" : ""
+          }`}
+          onClick={() => setRoleHistoryPage(page)}
+          aria-current={
+            safeRoleHistoryPage === page ? "page" : undefined
+          }
+        >
+          {page}
+        </button>
+      ))}
+
+      <button
+        type="button"
+        className="pagination-button"
+        onClick={() =>
+          setRoleHistoryPage((page) =>
+            Math.min(roleHistoryTotalPages, page + 1)
+          )
+        }
+        disabled={safeRoleHistoryPage === roleHistoryTotalPages}
+      >
+        Next →
+      </button>
+    </div>
+  </div>
+)}
             </section>
+              
 
             {pendingAdmin && (
               <div
