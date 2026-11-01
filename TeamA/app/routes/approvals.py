@@ -4,7 +4,8 @@ from sqlalchemy.orm import Session
 import uuid
 
 from TeamA.app.admin_auth import require_admin
-from TeamA.app.database import get_db, SessionLocal
+from TeamA.app.database import get_db
+from TeamA.app import database
 from TeamA.app.models.database_models import ApprovalDB, CredentialDB
 from TeamA.app.routes.permissions import human_permissions
 
@@ -14,7 +15,7 @@ router = APIRouter(prefix="/approvals", tags=["Approvals"])
 def create_pending_approval(agent_id, resource, action, risk_level):
     approval_id = f"approval-{uuid.uuid4().hex[:8]}"
 
-    db = SessionLocal()
+    db = database.SessionLocal()
 
     try:
         approval = ApprovalDB(
