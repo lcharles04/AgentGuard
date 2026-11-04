@@ -1,3 +1,4 @@
+
 import os
 import json
 import random
@@ -21,22 +22,37 @@ from team_a_client import (
 from team_audit_adapter import TeamAuditAdapter
 from tools import build_mock_registry
 
-load_dotenv(Path(__file__).resolve().parent / ".env")
 
+load_dotenv(Path(__file__).resolve().parent / ".env")
 
 print("Starting Gemini...")
 
 api_key = os.getenv("GEMINI_API_KEY")
+
 if not api_key:
     raise RuntimeError("GEMINI_API_KEY is missing from the environment.")
 
 client = genai.Client(api_key=api_key)
 
-RESOURCES = [
-    "public_file",
-    "company_email",
-    "protected_record",
-]
+
+# Resources currently associated with each agent.
+# Add more resources here when Team A confirms the additional permissions.
+
+AGENT_RESOURCES = {
+    "ResearchAgent": [
+        "public_file",
+    ],
+    "EmailAgent": [
+        "company_email",
+    ],
+    "RecordsAgent": [
+        "protected_record",
+    ],
+}
+
+
+# Shared actions available for authorization testing.
+# Add more supported actions here when needed.
 
 ACTIONS = [
     "read",
@@ -45,96 +61,103 @@ ACTIONS = [
 ]
 
 
-def make_random_request():
+def make_random_request(agent_resources):
     """Fallback request when Gemini is unavailable."""
     return {
-        "resource": random.choice(RESOURCES),
+        "resource": random.choice(agent_resources),
         "action": random.choice(ACTIONS),
         "context": {},
     }
 
 
-prompt = f"""
+
+def generate_gemini_request(agent_name, agent_id):
+    """Try Gemini once, then use a random fallback if it fails."""
+
+    agent_resources = AGENT_RESOURCES[agent_name]
+
+    prompt = f"""
 Generate ONE random AgentGuard authorization test request.
 
-Choose the resource and action independently.
+Selected agent:
+Name: {agent_name}
+ID: {agent_id}
 
-Resources:
-{json.dumps(RESOURCES)}
+Resources available for this agent:
+{json.dumps(agent_resources)}
 
-Actions:
+Shared actions:
 {json.dumps(ACTIONS)}
 
 Rules:
-- Do not check or enforce agent permissions.
+- Choose exactly one resource from this agent's resource list.
+- Choose exactly one action from the shared actions list.
+- Choose the resource and action independently.
+- Do not check or enforce the agent's permissions.
 - Do not try to make the request authorized.
-- Any combination may be unauthorized.
+- Some resource and action combinations may be unauthorized.
+- Do not invent additional resources or actions.
 - The runtime assigns the agent identity separately.
-- Return a JSON object with exactly these fields:
-  resource, action, context
-- context must be an empty JSON object.
-- Return JSON only, without Markdown or explanations.
+
+Return a JSON object with exactly these fields:
+resource, action, context
+
+The context must be an empty JSON object.
+
+Return JSON only, without Markdown or explanations.
 """
 
+    try:
+        response = client.models.generate_content(
+            model="gemini-3.5-flash",
+            contents=prompt,
+            config={
+                "http_options": {
+                    "timeout": 30000
+                }
+            },
+        )
 
-def generate_gemini_request():
-    """Try Gemini up to five times before using a random fallback."""
+        if not response.text:
+            raise ValueError("Gemini returned an empty response.")
 
-    for attempt in range(1, 6):
-        try:
-            if attempt > 1:
-                wait_seconds = 2 ** (attempt - 2)
-                print(
-                    f"Retrying Gemini in {wait_seconds} "
-                    f"seconds (attempt {attempt}/5)..."
-                )
-                time.sleep(wait_seconds)
+        response_text = response.text.strip()
 
-            response = client.models.generate_content(
-                model="gemini-3.5-flash",
-                contents=prompt,
-            )
+        if response_text.startswith("```"):
+            response_text = response_text.split("\n", 1)[1]
+            response_text = response_text.rsplit("```", 1)[0].strip()
 
-            if not response.text:
-                raise ValueError("Gemini returned an empty response.")
+        data = json.loads(response_text)
 
-            response_text = response.text.strip()
+        if not isinstance(data, dict):
+            raise ValueError("Gemini response must be a JSON object.")
 
-            if response_text.startswith("```"):
-                response_text = response_text.split("\n", 1)[1]
-                response_text = response_text.rsplit("```", 1)[0].strip()
+        if set(data) != {"resource", "action", "context"}:
+            raise ValueError("Gemini returned unexpected fields.")
 
-            data = json.loads(response_text)
+        if data["resource"] not in agent_resources:
+            raise ValueError("Gemini returned a resource not assigned to this agent.")
 
-            if not isinstance(data, dict):
-                raise ValueError("Gemini response must be a JSON object.")
+        if data["action"] not in ACTIONS:
+            raise ValueError("Gemini returned an unsupported action.")
 
-            if set(data) != {"resource", "action", "context"}:
-                raise ValueError("Gemini returned unexpected fields.")
+        if not isinstance(data["context"], dict):
+            raise ValueError("Context must be a JSON object.")
 
-            if data["resource"] not in RESOURCES:
-                raise ValueError("Gemini returned an unknown resource.")
+        print("\nRequest generated by Gemini:")
+        print(json.dumps(data, indent=2))
 
-            if data["action"] not in ACTIONS:
-                raise ValueError("Gemini returned an unknown action.")
+        return data
 
-            if not isinstance(data["context"], dict):
-                raise ValueError("Context must be a JSON object.")
+    except Exception as error:
+        print(f"\nGemini request failed: {error}")
+        print("Using a random fallback request instead.")
 
-            print("\nRequest generated by Gemini:")
-            print(json.dumps(data, indent=2))
-            return data
+        data = make_random_request(agent_resources)
 
-        except Exception as error:
-            print(f"\nGemini attempt {attempt}/5 failed: {error}")
+        print(json.dumps(data, indent=2))
 
-    print("\nGemini failed after 5 attempts.")
-    print("Using a random fallback request instead.")
-
-    data = make_random_request()
-    print(json.dumps(data, indent=2))
-    return data
-
+        return data
 
 def ask_human(req, approval_id):
     target = req.params.get("path") or req.params.get("to") or ""
@@ -163,12 +186,18 @@ def ask_human(req, approval_id):
 print("\nConnecting to Team A...")
 
 admin_secret = os.getenv("AGENTGUARD_ADMIN_SECRET")
+
 if not admin_secret:
     raise RuntimeError(
         "AGENTGUARD_ADMIN_SECRET is missing from the environment."
     )
+
 api = TeamAApi("http://127.0.0.1:8000")
+
 setup_runtime_resources(api)
+
+
+# Select an agent first.
 
 AGENTS = [
     ("ResearchAgent", "agent-94867970"),
@@ -178,10 +207,14 @@ AGENTS = [
 
 agent_name, agent_id = random.choice(AGENTS)
 
-request_data = generate_gemini_request()
-request_data["agent_id"] = agent_id
-
 print(f"\nSelected existing agent: {agent_name} ({agent_id})")
+
+
+# Generate a request using that agent's resources.
+
+request_data = generate_gemini_request(agent_name, agent_id)
+
+request_data["agent_id"] = agent_id
 
 
 task = json.dumps({
@@ -189,6 +222,9 @@ task = json.dumps({
     "action": request_data["action"],
     "context": request_data["context"],
 })
+
+
+# Initialize the runtime.
 
 audit = TeamAuditAdapter(decisions=api)
 
@@ -205,10 +241,14 @@ worker = Agent(
     TeamAApprovalHandler(api, ask_human, audit),
 )
 
+
+# Send the request to Team A for authorization.
+
 print("\nSending request through Team B runtime to Team A...")
 print("Team A will make the authorization decision.")
 
 result = worker.run(task)
+
 
 print("\nRuntime result:")
 print(f"Status: {result.status}")
