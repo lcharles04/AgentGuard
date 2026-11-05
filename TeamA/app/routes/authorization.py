@@ -107,8 +107,7 @@ def authorize(
     x_runtime_secret: str | None = Header(default=None),
     db: Session = Depends(get_db)
 ):
-    
-       # Authenticate every agent using its database-backed runtime secret.
+    # Authenticate every agent using its database-backed runtime secret.
     verify_agent_runtime_secret(
         request.agent_id,
         x_runtime_secret,
@@ -129,22 +128,7 @@ def authorize(
             risk_level="UNKNOWN",
         )
 
-    permission_value = f"{request.resource}:{request.action}"
-    # Enforce role-based access control (RBAC).
-    if not check_role_permission(
-        request.agent_id,
-        request.action,
-        db
-    ):
-        return AuthorizationResponse(
-            decision="DENY",
-            agent_id=request.agent_id,
-            permission=permission_value,
-            reason="Access denied: Agent's assigned role does not permit this action.",
-            risk_level="UNKNOWN",
-        )
-
-    # 2. Validate resource exists
+    # 2. Validate resource exists first so we can classify risk accurately
     resource = db.query(ResourceDB).filter(
         ResourceDB.name == request.resource,
         ResourceDB.status == "active"
@@ -159,11 +143,8 @@ def authorize(
             risk_level="UNKNOWN",
         )
 
-    permission_value = f"{request.resource}:{request.action}"
-
-    # 3. Evaluate recent activity using trusted database records
+    # 3. Evaluate risk early once the resource is confirmed valid
     five_minutes_ago = datetime.now() - timedelta(minutes=5)
-
     recent_credentials = db.query(CredentialDB).filter(
         CredentialDB.agent_id == request.agent_id,
         CredentialDB.issued_at >= five_minutes_ago.isoformat()
@@ -173,14 +154,28 @@ def authorize(
         "verified_unusual_activity": recent_credentials >= 5
     }
 
-    # Classify risk using server-verified context
     risk_level = classify_risk(
         request.resource,
         request.action,
         trusted_context
     )
+    permission_value = f"{request.resource}:{request.action}"
 
-    # 4. Check direct database permission
+    # 4. Enforce role-based access control (RBAC).
+    if not check_role_permission(
+        request.agent_id,
+        request.action,
+        db
+    ):
+        return AuthorizationResponse(
+            decision="DENY",
+            agent_id=request.agent_id,
+            permission=permission_value,
+            reason="Access denied: Agent's assigned role does not permit this action.",
+            risk_level=risk_level.value,
+        )
+
+    # 5. Check direct database permission
     direct_permission = db.query(PermissionDB).filter(
         PermissionDB.agent_id == request.agent_id,
         PermissionDB.resource == request.resource,
@@ -189,7 +184,7 @@ def authorize(
 
     has_direct_permission = direct_permission is not None
 
-    # 5. Check delegated permission if direct permission is absent
+    # 6. Check delegated permission if direct permission is absent
     has_delegated_permission = False
     delegated_by_human = None
 
@@ -210,7 +205,7 @@ def authorize(
             risk_level=risk_level.value,
         )
 
-    # 6. High-risk actions require human approval
+    # 7. High-risk actions require human approval
     if risk_level == RiskLevel.HIGH:
         approval_id = create_pending_approval(
             request.agent_id,
@@ -228,7 +223,7 @@ def authorize(
             approval_id=approval_id,
         )
 
-    # 7. Low/medium-risk authorized actions receive temporary credentials
+    # 8. Low/medium-risk authorized actions receive temporary credentials
     reason_msg = (
         "Agent possesses explicit direct permission."
         if has_direct_permission
