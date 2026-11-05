@@ -1,0 +1,7 @@
+# Everything needed to run the adversarial suite.
+# From the repository root:   pip install -r TeamB/runtime/adversarial/requirements-adversarial.txt
+-r ../../../TeamA/requirements.txt
+pytest
+httpx            # lets the suite call the audit API in-process
+pyotp            # generates the authenticator codes the audit API login requires
+python-dotenv    # imported by TeamB/runtime/team_a_client.py and TeamB/audit-ui/api.py (missing from the repo's own requirements)

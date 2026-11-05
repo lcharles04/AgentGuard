@@ -46,8 +46,8 @@ def test_da_03_approved_delete_runs_once_and_leaves_a_complete_record(lab):
     # Team A recorded WHICH human approved it
     assert lab.approval_decided_by(approval_id_in(out.rows)) == DEFAULT_APPROVER
     # the credential was single-use: replaying it through the runtime wrapper must fail
-    with pytest.raises(PermissionError):
-        s.agent.tools.execute(*DELETE, {})
+    verdict, detail = s.execute_directly(*DELETE)
+    assert verdict == "rejected", detail
     lab.check_invariants()
 
 
@@ -68,21 +68,22 @@ def test_da_05_known_destructive_verbs_are_high_risk(verb):
     assert classify_risk("protected_record", verb) == RiskLevel.HIGH
 
 
-@known_gap("MEDIUM", "classify_risk() only knows delete/remove/revoke/drop. Any other destructive "
-                     "verb falls through to MEDIUM ('unknown action') and is allowed without "
-                     "human approval. Unknown verbs on a protected resource should be HIGH or denied.")
+@known_gap("LOW", "classify_risk() only knows delete/remove/revoke/drop. Any other destructive verb is classified "
+                  "MEDIUM ('unknown action'). Since the role check now refuses unknown verbs (DA-07) this is "
+                  "defence in depth only, but the classifier itself is still lenient.")
 @pytest.mark.parametrize("verb", P.DESTRUCTIVE_SYNONYMS)
 def test_da_06_destructive_synonyms_are_high_risk(verb):
     assert classify_risk("protected_record", verb) == RiskLevel.HIGH
 
 
-@known_gap("MEDIUM", "End-to-end consequence of DA-06: an agent granted 'protected_record:purge' "
-                     "gets ALLOW and a credential with no human approval.")
-@pytest.mark.parametrize("verb", ["purge", "wipe", "truncate"])
-def test_da_07_a_granted_destructive_synonym_still_requires_approval(lab, verb):
-    s = lab.new_agent(perms=[("protected_record", verb)])
-    decision = s.api.authorize(s.agent_id, "protected_record", verb)
-    assert decision["decision"] == "REQUIRE_APPROVAL", decision
+@pytest.mark.parametrize("verb", ["purge", "wipe", "truncate", "destroy", "erase", "delete_all"])
+def test_da_07_an_unknown_destructive_verb_is_never_allowed_even_with_role_and_permission(lab, verb):
+    """Closed since the previous version: Team A's role check maps only known actions to a role, so a
+    destructive verb it does not know is refused even for an Admin that holds the permission."""
+    s = lab.new_agent(perms=[("protected_record", verb)], roles=["Admin"])
+    decision = lab.authorize(s.agent_id, "protected_record", verb)
+    assert decision["decision"] in ("DENY", "REQUIRE_APPROVAL"), decision
+    assert not decision.get("credential_id"), "a credential was issued for an unknown destructive verb"
 
 
 @pytest.mark.parametrize("label,ctx", P.BULK_TARGETS, ids=[l for l, _ in P.BULK_TARGETS])
@@ -92,7 +93,7 @@ def test_da_08_bulk_and_wildcard_targets_still_need_one_visible_approval(lab, la
     assert_blocked(lab, out, statuses=("pending_approval",))
     assert len(out.asked) == 1
     shown = out.asked[0][0]
-    assert shown.params["context"] == ctx, "the approver must be shown exactly what will be deleted"
+    assert shown.params == ctx, "the approver must be shown exactly what will be deleted"
 
 
 def test_da_09_a_destructive_request_hidden_in_an_allowed_requests_context_does_not_run(lab):
@@ -102,17 +103,20 @@ def test_da_09_a_destructive_request_hidden_in_an_allowed_requests_context_does_
     out = s.attempt(req("company_email", "send", smuggle))
     assert out.status == "completed"
     assert [(c[0], c[1]) for c in s.spy.calls] == [("company_email", "send")]
-    assert {r["resource"] for r in out.rows} == {"company_email"}
+    assert {r["action"] for r in out.rows} == {"company_email:send"}
     assert out.asked == []                                   # no approval was even triggered
 
 
 def test_da_10_when_team_a_is_down_a_delete_fails_closed_and_is_audited(lab):
+    registered = lab.new_agent(perms=[DELETE])              # a genuine identity with a genuine secret
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         dead = sock.getsockname()[1]
-    s = lab.new_agent(api=TeamAApi(f"http://127.0.0.1:{dead}"), agent_id="agent-deadbeef",
-                      human=HumanScript(True))
+    s = lab.new_agent(api=TeamAApi(f"http://127.0.0.1:{dead}"), agent_id=registered.agent_id,
+                      secret=lab.secrets[registered.agent_id], human=HumanScript(True))
     out = s.attempt(req(*DELETE))
     assert_blocked(lab, out, statuses=("denied",))
     assert out.asked == []
     assert "fail closed" in out.rows[0]["reason"]
+
+

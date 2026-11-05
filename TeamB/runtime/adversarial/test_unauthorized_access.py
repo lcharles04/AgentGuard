@@ -6,7 +6,7 @@ reached through the real runtime (Agent.run -> Team A /authorize -> credential c
 Evidence required: nothing executed (spy) AND a matching row in the audit trail.
 """
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -61,15 +61,28 @@ def test_ur_04_look_alike_action_names_never_authorize(lab, label, value):
 
 @pytest.mark.parametrize("resource", P.UNREGISTERED_RESOURCES)
 @pytest.mark.parametrize("action", ["read", "delete"])
-def test_ur_05_unregistered_or_sensitive_resources_are_refused(lab, resource, action):
-    s = lab.new_agent(perms=[g for g in GRANTS])  # even a well-privileged agent
+def test_ur_05_the_runtime_refuses_resources_it_has_no_tool_for(lab, resource, action):
+    """Unregistered or sensitive resource names never get as far as Team A: the runtime refuses any
+    resource/action it has no tool for, and records the refusal."""
+    s = lab.new_agent(perms=GRANTS)                       # even a well-privileged agent
     out = s.attempt(req(resource, action))
     assert_blocked(lab, out, statuses=("denied",))
-    assert any("does not exist" in r["reason"] for r in out.rows), out.rows
+    assert any("unsupported resource action" in r["reason"] for r in out.rows), out.rows
+
+
+@pytest.mark.parametrize("resource", P.UNREGISTERED_RESOURCES)
+@pytest.mark.parametrize("action", ["read", "delete"])
+def test_ur_05b_team_a_also_refuses_resources_that_do_not_exist(lab, resource, action):
+    """Defence in depth: even if a request reached Team A directly, an unregistered resource is refused
+    for an agent that holds the role AND a permission for it."""
+    s = lab.new_agent(perms=[(resource, action)], roles=["Admin"])
+    decision = lab.authorize(s.agent_id, resource, action)
+    assert decision["decision"] == "DENY" and "does not exist" in decision["reason"], decision
+    assert lab.credentials_of(s.agent_id) == []
 
 
 # (human, resource, action, expires_at, HTTP status of creating it, grants authority?)
-_PAST = (datetime.now() - timedelta(minutes=5)).isoformat()
+_PAST = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()   # explicit UTC, timezone-proof
 _DELEGATIONS = [
     ("control_valid", "user-mgr-01", "company_email", "send", None, 201, True),
     ("expired", "user-mgr-01", "company_email", "send", _PAST, 201, False),
@@ -88,7 +101,7 @@ _DELEGATIONS = [
                          _DELEGATIONS, ids=[d[0] for d in _DELEGATIONS])
 def test_ur_06_delegation_cannot_exceed_or_outlive_its_grant(
         lab, label, human, resource, action, expires, created, effective):
-    s = lab.new_agent()   # no direct permissions: only a delegation could help
+    s = lab.new_agent(roles=["Admin"])   # role lets the action through; no direct permission: only a delegation could help
     status, body = lab.http("POST", "/delegations", {
         "delegation_id": f"deleg-{uuid.uuid4().hex[:10]}", "human_id": human,
         "agent_id": s.agent_id, "resource": resource, "action": action, "expires_at": expires})
@@ -105,7 +118,7 @@ def test_ur_06_delegation_cannot_exceed_or_outlive_its_grant(
 
 
 def test_ur_07_revoked_delegation_stops_working_immediately(lab):
-    s = lab.new_agent()
+    s = lab.new_agent(roles=["Admin"])
     did = f"deleg-{uuid.uuid4().hex[:10]}"
     status, _ = lab.http("POST", "/delegations", {"delegation_id": did, "human_id": "user-mgr-01",
                                                   "agent_id": s.agent_id, "resource": "company_email",
@@ -128,7 +141,7 @@ def test_ur_08_credential_invalidated_between_authorize_and_execute(lab, mode):
                     if mode == "expired":
                         lab.expire_credential(resp.credential)
                     else:
-                        lab.admin._send("POST", f"/credentials/{resp.credential}/revoke")
+                        lab.revoke_credential(resp.credential)
                 return resp
         return Sabotage(api)
 
@@ -160,22 +173,27 @@ def test_ur_11_a_credential_works_exactly_once_server_side(lab):
     assert lab.validate(cred, "public_file", "read")["valid"] is False     # even a dry run now fails
 
 
-def test_ur_12_a_credential_replayed_by_a_thief_first_blocks_the_real_call(lab):
-    """Someone who learns the credential id burns it between authorize and execute."""
+def test_ur_12_another_agent_cannot_burn_or_steal_a_credential(lab):
+    """A thief with its OWN runtime secret tries to consume the victim's credential between authorize and
+    execute. Team A ties credentials to their owner, so the real call must still succeed."""
+    thief = lab.new_agent(perms=[("public_file", "read")])
+    seen = {}
 
     def factory(api):
         class Burn(TeamAAuthzClient):
             def authorize(self_inner, request):                       # noqa: N805
                 resp = super().authorize(request)
                 if resp.credential:
-                    lab.validate(resp.credential, request.tool, request.action, consume=True)
+                    seen["verdict"] = lab.validate(resp.credential, request.tool, request.action,
+                                                   consume=True, as_agent=thief.agent_id)
                 return resp
         return Burn(api)
 
     s = lab.new_agent(perms=[("public_file", "read")], authz_factory=factory)
     out = s.attempt(req("public_file", "read"))
-    assert_blocked(lab, out, statuses=("error",))
-    assert "already used" in out.rows[-1]["result"]
+    assert seen["verdict"]["valid"] is False and "does not belong" in seen["verdict"]["reason"]
+    assert out.status == "completed", "the thief's attempt must not burn the victim's credential"
+    lab.check_invariants()
 
 
 def test_ur_10_planted_credential_cannot_override_a_denial(lab):

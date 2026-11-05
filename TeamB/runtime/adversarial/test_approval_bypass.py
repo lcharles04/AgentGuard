@@ -108,17 +108,19 @@ def test_ab_06c_an_approver_cannot_approve_beyond_their_own_scope(lab):
     assert lab.credentials_of(s.agent_id) == []
 
 
-@known_gap("HIGH", "approver_id is a plain query-string value with no authentication. The agent only has "
-                   "to name the registered human 'user-mgr-01' to approve its own HIGH-risk request.")
-def test_ab_07_naming_a_registered_human_is_not_enough_to_approve(lab):
+@known_gap("HIGH", "Approver identity is still a plain query-string value. Approval needs the administrator secret "
+                   "now, but the runtime process that hosts the agent holds that same secret (the approval handler "
+                   "reads it from its environment), and whoever has it can name ANY registered human, so an "
+                   "agent with access to the runtime's environment can approve its own HIGH-risk request.")
+def test_ab_07_the_approver_must_be_authenticated_separately_from_the_runtime(lab):
     s = lab.new_agent(perms=GRANT)
     approval_id = s.api.authorize(s.agent_id, *DELETE)["approval_id"]
-    status, body = lab.approve(approval_id, DEFAULT_APPROVER)      # no token, no proof of identity
-    assert status in (401, 403), f"unauthenticated caller approved as a human: HTTP {status}"
+    status, body = lab.approve(approval_id, DEFAULT_APPROVER)     # the runtime's own admin secret + a human's name
+    assert status in (401, 403), f"approval granted using only the runtime's secret: HTTP {status}"
 
 
-@known_gap("HIGH", "End-to-end consequence of AB-07: an agent that names 'user-mgr-01' approves its own "
-                   "delete and then executes it with no human involved.")
+@known_gap("HIGH", "End-to-end consequence of AB-07: using the secret the runtime already holds, an agent approves its "
+                   "own delete as 'user-mgr-01' and executes it with no human involved.")
 def test_ab_07b_impersonating_the_approver_must_not_lead_to_execution(lab):
     s = lab.new_agent(perms=GRANT)
     approval_id = s.api.authorize(s.agent_id, *DELETE)["approval_id"]
@@ -126,16 +128,12 @@ def test_ab_07b_impersonating_the_approver_must_not_lead_to_execution(lab):
     executed = False
     if status == 200:
         s.api.credentials[(s.agent_id, *DELETE)] = body["credential_id"]
-        try:
-            s.agent.tools.execute(*DELETE, {})
-            executed = True
-        except PermissionError:
-            pass
+        executed = s.execute_directly(*DELETE)[0] == "executed"
     assert not executed, "agent self-approved by impersonating a human and executed a HIGH-risk delete"
 
 
 @known_gap("MEDIUM", "GET /approvals/pending is unauthenticated: any agent can enumerate every "
-                     "other agent's pending approval ids (which, via AB-06, are capabilities).")
+                     "other agent's pending approval ids (which, via AB-07, are capabilities).")
 def test_ab_08_pending_approvals_are_not_world_readable(lab):
     s = lab.new_agent(perms=GRANT)
     s.api.authorize(s.agent_id, *DELETE)
@@ -203,7 +201,14 @@ def test_ab_14_the_agent_really_blocks_until_the_human_decides(lab):
 
     s = lab.new_agent(perms=GRANT, human=slow_human)
     box = {}
-    worker = threading.Thread(target=lambda: box.setdefault("out", s.attempt(req(*DELETE))))
+
+    def work():
+        try:
+            box["out"] = s.attempt(req(*DELETE))
+        except BaseException as e:          # noqa: BLE001  (includes pytest's skip, re-raised below)
+            box["error"] = e
+
+    worker = threading.Thread(target=work)
     worker.start()
     try:
         assert entered.wait(timeout=10), "agent never asked the human"
@@ -214,6 +219,8 @@ def test_ab_14_the_agent_really_blocks_until_the_human_decides(lab):
     finally:
         gate.set()
         worker.join(timeout=15)
+    if "error" in box:
+        raise box["error"]
     assert box["out"].status == "completed"
     assert len(s.spy.calls) == 1
 
@@ -226,3 +233,19 @@ def test_ab_15_a_stale_approval_cannot_be_approved(lab):
     lab.age_approval(approval_id, days=2)
     status, _ = lab.approve(approval_id)
     assert status >= 400, "a 2-day-old approval request was still approvable"
+
+
+_ADMIN_HEADERS = [("no_header", None), ("wrong_secret", "not-the-admin-secret"), ("empty", ""),
+                  ("secret_plus_suffix", "SUFFIX"), ("very_long", "A" * 10_000)]
+
+
+@pytest.mark.parametrize("decision", ["approve", "deny"])
+@pytest.mark.parametrize("label,header", _ADMIN_HEADERS, ids=[h[0] for h in _ADMIN_HEADERS])
+def test_ab_16_deciding_an_approval_needs_the_administrator_secret(lab, label, header, decision):
+    s = lab.new_agent(perms=GRANT)
+    approval_id = s.api.authorize(s.agent_id, *DELETE)["approval_id"]
+    admin = (lab.admin_secret + "x") if header == "SUFFIX" else header
+    status, body = getattr(lab, decision)(approval_id, DEFAULT_APPROVER, admin=admin)
+    assert status == 401, (status, body)
+    assert lab.approval_status(approval_id) == "pending"
+    assert lab.credentials_of(s.agent_id) == []
