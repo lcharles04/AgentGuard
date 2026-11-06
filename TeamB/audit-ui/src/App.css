@@ -3740,3 +3740,322 @@ td,
     margin-right: 16px;
   }
 }
+
+/* =========================================================
+   AGENTGUARD — FINAL RUNTIME UI OVERRIDES
+   Meeting demo layout
+   Runtime only — Dashboard and Role Management unchanged
+   ========================================================= */
+
+/* Runtime page spacing */
+
+.runtime-heading {
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+/* Hide old Runtime elements that are no longer part
+   of the updated design */
+
+.runtime-context-area,
+.runtime-overview {
+  display: none !important;
+}
+
+/* Generator panel */
+
+.runtime-generator-panel {
+  margin: 0 40px 24px;
+  padding: 26px;
+  background: linear-gradient(145deg, #172D49, #14243B);
+  border: 1px solid #527397;
+  border-radius: 13px;
+  box-shadow: 0 5px 20px rgba(3, 12, 28, 0.22);
+}
+
+.runtime-generator-panel .runtime-section-heading {
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.runtime-generator-panel .runtime-section-heading h2 {
+  color: #FFFFFF;
+  font-size: 21px;
+  font-weight: 750;
+}
+
+.runtime-generator-panel .runtime-section-heading p {
+  color: #B8CBE1;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* Generator footer and button */
+
+.runtime-generator-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 15px;
+  margin-top: 20px;
+}
+
+.runtime-generate-button {
+  min-height: 44px;
+  padding: 12px 23px;
+  color: #071726;
+  background: linear-gradient(110deg, #65B7FF, #54DDF0);
+  border: 1px solid #65B7FF;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow:
+    0 0 8px rgba(101, 183, 255, 0.35),
+    0 0 18px rgba(84, 221, 240, 0.18);
+  transition: all 0.2s ease;
+}
+
+.runtime-generate-button:hover:not(:disabled) {
+  transform: translateY(-2px);
+  background: linear-gradient(110deg, #82C7FF, #75E8F5);
+  box-shadow:
+    0 0 12px rgba(101, 183, 255, 0.55),
+    0 0 24px rgba(84, 221, 240, 0.3);
+}
+
+.runtime-generate-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+/* Generated request result */
+
+.runtime-result-panel {
+  margin: 0 40px 24px;
+  padding: 25px;
+  background: linear-gradient(145deg, #172D49, #14243B);
+  border: 1px solid #527397;
+  border-radius: 13px;
+  box-shadow: 0 5px 20px rgba(3, 12, 28, 0.22);
+}
+
+/* Pending approvals */
+
+.runtime-approval-card {
+  background: #203B5B;
+  border: 1px solid #527397;
+  border-radius: 11px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.runtime-approval-card:hover {
+  border-color: #65B7FF;
+  box-shadow: 0 0 12px rgba(101, 183, 255, 0.12);
+}
+
+/* Allow and Deny buttons */
+
+.runtime-approve-button {
+  color: #062719;
+  background: #45F0A1;
+  border: 1px solid #45F0A1;
+  box-shadow: 0 0 10px rgba(69, 240, 161, 0.25);
+}
+
+.runtime-approve-button:hover:not(:disabled) {
+  background: #70FFBB;
+  box-shadow: 0 0 18px rgba(69, 240, 161, 0.5);
+}
+
+.runtime-reject-button {
+  color: #FF8FA0;
+  background: rgba(255, 55, 90, 0.12);
+  border: 1px solid #FF4D6D;
+  box-shadow: 0 0 10px rgba(255, 77, 109, 0.22);
+}
+
+.runtime-reject-button:hover:not(:disabled) {
+  color: #FFFFFF;
+  background: rgba(255, 55, 90, 0.25);
+  box-shadow: 0 0 16px rgba(255, 77, 109, 0.45);
+}
+
+.runtime-approve-button:disabled,
+.runtime-reject-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+/* Approval history */
+
+.runtime-history-panel {
+  margin: 0 40px 36px;
+  padding: 25px;
+  background: linear-gradient(145deg, #172D49, #14243B);
+  border: 1px solid #527397;
+  border-radius: 13px;
+  box-shadow: 0 5px 20px rgba(3, 12, 28, 0.22);
+}
+
+.runtime-history-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #385575;
+  border-radius: 9px;
+}
+
+.runtime-history-table {
+  width: 100%;
+  min-width: 700px;
+  border-collapse: collapse;
+}
+
+.runtime-history-table th {
+  padding: 15px 13px;
+  color: #C0CCDC;
+  background: #203B5B;
+  border-bottom: 1px solid #527397;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+}
+
+.runtime-history-table td {
+  padding: 16px 13px;
+  color: #E5EFFB;
+  border-bottom: 1px solid #385575;
+  font-size: 13px;
+}
+
+.runtime-history-table tbody tr:hover {
+  background: rgba(101, 183, 255, 0.06);
+}
+
+/* Runtime empty states */
+
+.runtime-empty-state {
+  background: linear-gradient(145deg, #172D49, #14243B);
+  border: 1px dashed #527397;
+  border-radius: 13px;
+}
+
+.runtime-empty-state h2,
+.runtime-empty-state h3 {
+  color: #FFFFFF;
+}
+
+.runtime-empty-state p {
+  color: #B0BFD2;
+}
+
+/* Runtime responsive layout */
+
+@media (max-width: 900px) {
+  .runtime-generator-panel,
+  .runtime-result-panel,
+  .runtime-history-panel {
+    margin-left: 16px;
+    margin-right: 16px;
+  }
+}
+
+@media (max-width: 650px) {
+  .runtime-generator-panel,
+  .runtime-result-panel,
+  .runtime-history-panel {
+    padding: 17px;
+  }
+
+  .runtime-generator-footer {
+    justify-content: stretch;
+  }
+
+  .runtime-generate-button {
+    width: 100%;
+  }
+
+  .runtime-approval-card-details {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* =========================================================
+   RUNTIME — REQUEST GENERATOR LAYOUT
+   ========================================================= */
+
+.runtime-generator-layout {
+  display: grid;
+  grid-template-columns: 1.3fr 0.7fr;
+  align-items: start;
+  gap: 40px;
+  width: 100%;
+}
+
+.runtime-generator-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+}
+
+.runtime-generator-info .runtime-section-kicker,
+.runtime-generator-info h2,
+.runtime-generator-info p {
+  text-align: left;
+}
+
+.runtime-agent-selection {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  width: 100%;
+  max-width: 340px;
+  margin: 0;
+  padding: 20px;
+  text-align: left;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(160, 190, 220, 0.2);
+  border-radius: 12px;
+}
+
+.runtime-agent-selection label {
+  display: block;
+  width: 100%;
+  margin-bottom: 10px;
+  text-align: left;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.runtime-agent-selection select {
+  width: 100%;
+  text-align: left;
+}
+
+.runtime-agent-selection p {
+  width: 100%;
+  margin-top: 12px;
+  text-align: left;
+  line-height: 1.5;
+}
+
+/* Stack the sections on smaller screens */
+@media (max-width: 700px) {
+  .runtime-generator-layout {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .runtime-agent-selection {
+    max-width: 100%;
+  }
+}
+.runtime-generator-info h2 {
+  color: #FFFFFF;
+}

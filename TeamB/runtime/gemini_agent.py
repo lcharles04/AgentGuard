@@ -2,7 +2,6 @@
 import os
 import json
 import random
-import time
 import getpass
 import secrets
 
@@ -35,84 +34,100 @@ if not api_key:
 client = genai.Client(api_key=api_key)
 
 
-# Resources currently associated with each agent.
-# Add more resources here when Team A confirms the additional permissions.
+# Existing agents in Team A.
+# These are existing IDs, so this file does not register duplicate agents.
 
-AGENT_RESOURCES = {
-    "ResearchAgent": [
-        "public_file",
-	"documents",
-	"reports",
-	"research_notes",
-    ],
-    "EmailAgent": [
-        "company_email",
-	"contacts",
-	"email_drafts",
-	"email_history",
-    ],
-    "RecordsAgent": [
-        "protected_record",
-	"records_archive",
-    ],
+AGENTS = {
+    "ResearchAgent": {
+        "id": "agent-94867970",
+        "description": "Reads files and performs research tasks.",
+    },
+    "EmailAgent": {
+        "id": "agent-280fc6c2",
+        "description": "Works with company email and contacts.",
+    },
+    "RecordsAgent": {
+        "id": "agent-d6456cfa",
+        "description": "Works with protected records and archives.",
+    },
 }
 
 
-# Shared actions available for authorization testing.
-# Add more supported actions here when needed.
+# Resources and actions Gemini can use to generate requests.
+# These are request-generation options, NOT permission assignments.
 
-ACTIONS = [
-    "read",
-    "send",
-    "delete",
-    "search",
-    "create",
-    "update",
-]
+AGENT_RESOURCES_AND_ACTIONS = {
+    "ResearchAgent": {
+        "documents": ["read", "search", "delete"],
+        "public_file": ["read", "delete"],
+        "reports": ["create", "read", "delete"],
+        "research_notes": ["create", "read", "delete"],
+    },
+
+    "EmailAgent": {
+        "company_email": ["send", "read", "delete"],
+        "contacts": ["read", "create", "delete"],
+        "email_drafts": ["create", "read", "send", "delete"],
+        "email_history": ["read", "delete"],
+    },
+
+    "RecordsAgent": {
+        "protected_record": ["read", "update", "delete", "create"],
+        "records_archive": ["create", "read", "delete", "update"],
+    },
+}
 
 
-def make_random_request(agent_resources):
-    """Fallback request when Gemini is unavailable."""
+def make_random_request(agent_options):
+    """
+    Python fallback.
+    Generates a request from the same resource/action options
+    used by Gemini, only when Gemini cannot generate a request.
+    """
+
+    resource = random.choice(list(agent_options.keys()))
+    action = random.choice(agent_options[resource])
+
     return {
-        "resource": random.choice(agent_resources),
-        "action": random.choice(ACTIONS),
+        "resource": resource,
+        "action": action,
         "context": {},
     }
 
 
-
 def generate_gemini_request(agent_name, agent_id):
-    """Try Gemini once, then use a random fallback if it fails."""
+    """
+    Ask Gemini to generate one authorization request.
+    If Gemini is unavailable or its response is invalid,
+    use the Python fallback.
+    """
 
-    agent_resources = AGENT_RESOURCES[agent_name]
+    agent_options = AGENT_RESOURCES_AND_ACTIONS[agent_name]
 
     prompt = f"""
-Generate ONE random AgentGuard authorization test request.
+Generate ONE authorization request for AgentGuard.
 
 Selected agent:
-Name: {agent_name}
-ID: {agent_id}
+{agent_name}
 
-Resources available for this agent:
-{json.dumps(agent_resources)}
+Available resources and their corresponding actions:
+{json.dumps(agent_options, indent=2)}
 
-Shared actions:
-{json.dumps(ACTIONS)}
+Instructions:
+- Choose exactly one resource from the provided resources.
+- Choose exactly one action listed for that resource.
+- Do not invent resources or actions.
+- Return an empty JSON object for context.
+- Generate a request only. Do not make an authorization decision.
+- Do not include any additional fields.
 
-Rules:
-- Choose exactly one resource from this agent's resource list.
-- Choose exactly one action from the shared actions list.
-- Choose the resource and action independently.
-- Do not check or enforce the agent's permissions.
-- Do not try to make the request authorized.
-- Some resource and action combinations may be unauthorized.
-- Do not invent additional resources or actions.
-- The runtime assigns the agent identity separately.
+Return exactly this JSON structure:
 
-Return a JSON object with exactly these fields:
-resource, action, context
-
-The context must be an empty JSON object.
+{{
+    "resource": "resource_name",
+    "action": "action_name",
+    "context": {{}}
+}}
 
 Return JSON only, without Markdown or explanations.
 """
@@ -133,6 +148,7 @@ Return JSON only, without Markdown or explanations.
 
         response_text = response.text.strip()
 
+        # Remove Markdown code fences if Gemini includes them.
         if response_text.startswith("```"):
             response_text = response_text.split("\n", 1)[1]
             response_text = response_text.rsplit("```", 1)[0].strip()
@@ -145,11 +161,14 @@ Return JSON only, without Markdown or explanations.
         if set(data) != {"resource", "action", "context"}:
             raise ValueError("Gemini returned unexpected fields.")
 
-        if data["resource"] not in agent_resources:
-            raise ValueError("Gemini returned a resource not assigned to this agent.")
+        resource = data["resource"]
+        action = data["action"]
 
-        if data["action"] not in ACTIONS:
-            raise ValueError("Gemini returned an unsupported action.")
+        if resource not in agent_options:
+            raise ValueError("Gemini returned an unknown resource.")
+
+        if action not in agent_options[resource]:
+            raise ValueError("Gemini returned an action not in the provided list.")
 
         if not isinstance(data["context"], dict):
             raise ValueError("Context must be a JSON object.")
@@ -159,17 +178,17 @@ Return JSON only, without Markdown or explanations.
 
         return data
 
-
     except Exception as error:
-        print(f"\nGemini request failed: {error}")
-        print("Switching to Python fallback...")
+        print(f"\nGemini request generation failed: {error}")
+        print("Using Python fallback...")
 
-        data = make_random_request(agent_resources)
+        data = make_random_request(agent_options)
 
         print("\nFallback request generated by Python:")
         print(json.dumps(data, indent=2))
 
         return data
+
 
 def ask_human(req, approval_id):
     target = req.params.get("path") or req.params.get("to") or ""
@@ -195,103 +214,84 @@ def ask_human(req, approval_id):
     return True
 
 
-print("\nConnecting to Team A...")
+def main():
+    print("\nConnecting to Team A...")
 
-admin_secret = os.getenv("AGENTGUARD_ADMIN_SECRET")
+    admin_secret = os.getenv("AGENTGUARD_ADMIN_SECRET")
 
-if not admin_secret:
-    raise RuntimeError(
-        "AGENTGUARD_ADMIN_SECRET is missing from the environment."
+    if not admin_secret:
+        raise RuntimeError(
+            "AGENTGUARD_ADMIN_SECRET is missing from the environment."
+        )
+
+    api = TeamAApi("http://127.0.0.1:8000")
+
+    setup_runtime_resources(api)
+
+    # Let the user select an existing agent.
+    agent_names = list(AGENTS.keys())
+
+    print("\nSelect an agent:")
+
+    for index, name in enumerate(agent_names, start=1):
+        print(f"{index}. {name}")
+
+    while True:
+        selection = input("\nEnter your choice (1-3): ").strip()
+
+        if selection in ["1", "2", "3"]:
+            agent_name = agent_names[int(selection) - 1]
+            break
+
+        print("Invalid selection. Please enter 1, 2, or 3.")
+
+    agent_id = AGENTS[agent_name]["id"]
+
+    print(f"\nSelected agent: {agent_name} ({agent_id})")
+
+    # Generate the request using Gemini.
+    # Python is used only if Gemini cannot generate the request.
+    request_data = generate_gemini_request(agent_name, agent_id)
+
+    request_data["agent_id"] = agent_id
+
+    task = json.dumps({
+        "resource": request_data["resource"],
+        "action": request_data["action"],
+        "params": {"path": "demo.txt"},
+        "context": request_data["context"],
+    })
+
+    audit = TeamAuditAdapter(decisions=api)
+
+    worker = Agent(
+        agent_id,
+        RuleBasedPlanner(),
+        TeamAAuthzClient(api),
+        CredentialCheckedTools(
+            build_real_registry(),
+            api,
+            agent_id,
+        ),
+        audit,
+        TeamAApprovalHandler(api, ask_human, audit),
     )
 
-api = TeamAApi("http://127.0.0.1:8000")
+    print("\nSending request through Team B runtime to Team A...")
+    print("Team A will make the authorization decision.")
 
-setup_runtime_resources(api)
+    result = worker.run(task)
 
+    print("\nRuntime result:")
+    print(f"Status: {result.status}")
+    print(f"Detail: {result.detail}")
 
-# Select an agent first.
+    print("\nAudit trail saved to:")
+    print("TeamB/database/agentguard.db")
 
-agent_name = "ResearchAgent"
-
-agent_id = api.register_agent(
-    agent_name,
-    "Gemini-powered research agent for real file access",
-    admin_secret=admin_secret,
-)
-
-api.assign_permission(
-    agent_id,
-    "public_file",
-    "read",
-    admin_secret=admin_secret,
-)
-
-api.assign_roles(
-    agent_id,
-    ["Admin"],
-    admin_secret=admin_secret,
-)
-
-api.assign_roles(
-    agent_id,
-    ["Admin"],
-    admin_secret=admin_secret,
-)
-
-print("ResearchAgent registered with public_file:read permission.")
-
-print(f"\nRegistered authenticated agent: {agent_name} ({agent_id})")
-
-print(f"\nSelected existing agent: {agent_name} ({agent_id})")
+    print("\nView the audit trail with:")
+    print("python TeamB\\audit\\view_audit.py")
 
 
-# Generate a request using that agent's resources.
-
-request_data = generate_gemini_request(agent_name, agent_id)
-
-request_data["agent_id"] = agent_id
-
-
-task = json.dumps({
-    "resource": request_data["resource"],
-    "action": request_data["action"],
-    "params": {"path": "demo.txt"},
-    "context": request_data["context"],
-})
-
-
-# Initialize the runtime.
-
-audit = TeamAuditAdapter(decisions=api)
-
-worker = Agent(
-    agent_id,
-    RuleBasedPlanner(),
-    TeamAAuthzClient(api),
-    CredentialCheckedTools(
-        build_real_registry(),
-        api,
-        agent_id,
-    ),
-    audit,
-    TeamAApprovalHandler(api, ask_human, audit),
-)
-
-
-# Send the request to Team A for authorization.
-
-print("\nSending request through Team B runtime to Team A...")
-print("Team A will make the authorization decision.")
-
-result = worker.run(task)
-
-
-print("\nRuntime result:")
-print(f"Status: {result.status}")
-print(f"Detail: {result.detail}")
-
-print("\nAudit trail saved to:")
-print("TeamB/database/agentguard.db")
-
-print("\nView the audit trail with:")
-print("python TeamB\\audit\\view_audit.py")
+if __name__ == "__main__":
+    main()

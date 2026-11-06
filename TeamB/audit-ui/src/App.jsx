@@ -240,6 +240,7 @@ function App() {
   const [error, setError] = useState("");
 
   const [activePage, setActivePage] = useState("audit");
+  const [auditRefresh, setAuditRefresh] = useState(0);
 
   const [selectedAgent, setSelectedAgent] = useState(AGENTS[0].id);
   const [roleDrafts, setRoleDrafts] = useState({});
@@ -247,6 +248,17 @@ function App() {
   const [roleMessage, setRoleMessage] = useState("");
   const [roleHistoryPage, setRoleHistoryPage] = useState(1);
   const [pendingAdmin, setPendingAdmin] = useState(false);
+
+  // Runtime state
+  const [runtimeSelectedAgent, setRuntimeSelectedAgent] = useState(
+    AGENTS[0].name
+  );
+  const [runtimeLoading, setRuntimeLoading] = useState(false);
+  const [runtimeError, setRuntimeError] = useState("");
+  const [runtimeMessage, setRuntimeMessage] = useState("");
+  const [pendingApprovals, setPendingApprovals] = useState([]);
+  const [approvalHistory, setApprovalHistory] = useState([]);
+  const [approvingId, setApprovingId] = useState("");
 
   const currentAgent = AGENTS.find(
     (agent) => agent.id === selectedAgent
@@ -269,6 +281,121 @@ function App() {
     roleHistoryStartIndex,
     roleHistoryStartIndex + ROLE_HISTORY_PER_PAGE
   );
+
+  // Shared authenticated Runtime API helper
+  async function runtimeFetch(path, options = {}) {
+    const response = await fetch(`${API_URL}${path}`, {
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+        ...options.headers,
+      },
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      throw new Error(
+        data.detail || `Request failed (${response.status}).`
+      );
+    }
+
+    return data;
+  }
+
+  // Load real pending approvals and approval history
+  async function loadRuntimeData() {
+    try {
+      const [pendingData, historyData] = await Promise.all([
+        runtimeFetch("/runtime/approvals/pending"),
+        runtimeFetch("/runtime/approvals/history"),
+      ]);
+
+      setPendingApprovals(
+        Array.isArray(pendingData)
+          ? pendingData
+          : pendingData.approvals || pendingData.pending || []
+      );
+
+      setApprovalHistory(
+        Array.isArray(historyData)
+          ? historyData
+          : historyData.history || []
+      );
+
+      setRuntimeError("");
+    } catch (err) {
+      setRuntimeError(err.message || "Could not load Runtime information.");
+    }
+  }
+
+  // Load Runtime information when the Runtime tab is opened
+  useEffect(() => {
+    if (!token || activePage !== "runtime") return;
+
+    loadRuntimeData();
+  }, [token, activePage]);
+
+  // Generate a request for the selected agent
+  async function handleGenerateRequest() {
+    setRuntimeLoading(true);
+    setRuntimeError("");
+    setRuntimeMessage("");
+
+    try {
+      await runtimeFetch("/runtime/generate", {
+        method: "POST",
+        body: JSON.stringify({
+          agent_name: runtimeSelectedAgent,
+        }),
+      });
+
+      setRuntimeMessage("Request generated successfully.");
+
+      // Refresh pending approvals, history, and Audit Dashboard
+      await loadRuntimeData();
+      setAuditRefresh((value) => value + 1);
+    } catch (err) {
+      setRuntimeError(err.message || "Could not generate the request.");
+    } finally {
+      setRuntimeLoading(false);
+    }
+  }
+
+  // Approve or deny a pending request
+  async function handleApprovalDecision(approvalId, decision) {
+    if (!approvalId) {
+      setRuntimeError("This approval does not have a valid approval ID.");
+      return;
+    }
+
+    setApprovingId(approvalId);
+    setRuntimeError("");
+    setRuntimeMessage("");
+
+    try {
+      await runtimeFetch(
+        `/runtime/approvals/${encodeURIComponent(approvalId)}/${decision}`,
+        {
+          method: "POST",
+        }
+      );
+
+      setRuntimeMessage(
+        decision === "approve"
+          ? "Request approved successfully."
+          : "Request denied successfully."
+      );
+
+      await loadRuntimeData();
+      setAuditRefresh((value) => value + 1);
+    } catch (err) {
+      setRuntimeError(err.message || "Could not update the approval.");
+    } finally {
+      setApprovingId("");
+    }
+  }
 
   useEffect(() => {
     async function loadRoleHistory() {
@@ -363,6 +490,12 @@ function App() {
       setError("");
       setRoleMessage("");
       setPendingAdmin(false);
+
+      setRuntimeSelectedAgent(AGENTS[0].name);
+      setPendingApprovals([]);
+      setApprovalHistory([]);
+      setRuntimeError("");
+      setRuntimeMessage("");
     }
   }
 
@@ -431,7 +564,7 @@ function App() {
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [token, auditRefresh]);
 
   const filteredRecords = records.filter((record) => {
     const matchesDecision =
@@ -1136,10 +1269,10 @@ function App() {
               </div>
             </section>
 
-            {/* REQUEST GENERATOR - KEEPING THIS SECTION AS IS */}
+            {/* REQUEST GENERATOR */}
             <section className="runtime-generator-panel">
-              <div className="runtime-section-heading">
-                <div>
+              <div className="runtime-generator-layout">
+                <div className="runtime-generator-info">
                   <span className="runtime-section-kicker">
                     REQUEST GENERATOR
                   </span>
@@ -1147,22 +1280,61 @@ function App() {
                   <h2>Generate Authorization Request</h2>
 
                   <p>
-                    Generate an authorization request for an AI agent.
+                    Select an AI agent. Gemini will generate a request using
+                    that agent's available resources and actions.
                   </p>
+
+                  <button
+                    type="button"
+                    className="runtime-generate-button"
+                    onClick={handleGenerateRequest}
+                    disabled={runtimeLoading}
+                  >
+                    <span>✦</span>
+                    {runtimeLoading ? "Generating..." : "Generate Request"}
+                  </button>
+
+                  {runtimeError && (
+                    <p className="runtime-error-message" role="alert">
+                      {runtimeError}
+                    </p>
+                  )}
+
+                  {runtimeMessage && (
+                    <p className="runtime-success-message" role="status">
+                      {runtimeMessage}
+                    </p>
+                  )}
                 </div>
 
-                <span className="runtime-ai-icon">✦</span>
-              </div>
+                <div className="runtime-agent-selection">
+                  <label htmlFor="runtime-agent-select">
+                    Select Agent
+                  </label>
 
-              <div className="runtime-generator-footer">
-                <button
-                  type="button"
-                  className="runtime-generate-button"
-                  disabled
-                >
-                  <span>✦</span>
-                  Generate Request
-                </button>
+                  <select
+                    id="runtime-agent-select"
+                    value={runtimeSelectedAgent}
+                    onChange={(event) => {
+                      setRuntimeSelectedAgent(event.target.value);
+                      setRuntimeError("");
+                      setRuntimeMessage("");
+                    }}
+                    disabled={runtimeLoading}
+                  >
+                    {AGENTS.map((agent) => (
+                      <option key={agent.id} value={agent.name}>
+                        {agent.name}
+                      </option>
+                    ))}
+                  </select>
+
+                  <p>
+                    {AGENTS.find(
+                      (agent) => agent.name === runtimeSelectedAgent
+                    )?.description}
+                  </p>
+                </div>
               </div>
             </section>
 
@@ -1182,41 +1354,110 @@ function App() {
                   </p>
                 </div>
 
-                <span className="record-count">0 pending</span>
+                <span className="record-count">
+                  {pendingApprovals.length} pending
+                </span>
               </div>
 
               <div className="runtime-approval-list">
-                <div className="runtime-approval-card runtime-empty-approval">
-                  <div className="runtime-empty-approval-content">
-                    <div className="runtime-empty-approval-icon">
-                      <ShieldIcon />
+                {pendingApprovals.length === 0 ? (
+                  <div className="runtime-approval-card runtime-empty-approval">
+                    <div className="runtime-empty-approval-content">
+                      <div className="runtime-empty-approval-icon">
+                        <ShieldIcon />
+                      </div>
+
+                      <h3>
+                        No requests are currently waiting for approval.
+                      </h3>
+
+                      <p>
+                        Requests requiring administrator review will appear here.
+                      </p>
                     </div>
-
-                    <h3>No requests are currently waiting for approval.</h3>
-
-                    <p>
-                      Requests requiring administrator review will appear here.
-                    </p>
                   </div>
+                ) : (
+                  pendingApprovals.map((item, index) => {
+                    const approvalId = item.approval_id;
+                    const agent = AGENTS.find(
+                      (entry) => entry.id === item.agent_id
+                    );
 
-                  <div className="runtime-approval-actions">
-                    <button
-                      type="button"
-                      className="runtime-reject-button"
-                      disabled
-                    >
-                      Deny Request
-                    </button>
+                    return (
+                      <div
+                        className="runtime-approval-card"
+                        key={approvalId || item.request_id || index}
+                      >
+                        <div className="runtime-approval-details">
+                          <h3>
+                            {item.agent_name ||
+                              agent?.name ||
+                              item.agent_id ||
+                              "Unknown Agent"}
+                          </h3>
 
-                    <button
-                      type="button"
-                      className="runtime-approve-button"
-                      disabled
-                    >
-                      Allow Request
-                    </button>
-                  </div>
-                </div>
+                          <p>
+                            <strong>Request ID:</strong>{" "}
+                            {item.request_id || "N/A"}
+                          </p>
+
+                          <p>
+                            <strong>Approval ID:</strong>{" "}
+                            {approvalId || "N/A"}
+                          </p>
+
+                          <p>
+                            <strong>Resource:</strong>{" "}
+                            {item.resource || "N/A"}
+                          </p>
+
+                          <p>
+                            <strong>Action:</strong>{" "}
+                            {item.action || "N/A"}
+                          </p>
+
+                          <p>
+                            <strong>Risk:</strong>{" "}
+                            {item.risk_level || item.risk || "N/A"}
+                          </p>
+
+                          <p>
+                            <strong>Reason:</strong>{" "}
+                            {item.reason || item.context || "Human review required."}
+                          </p>
+                        </div>
+
+                        <div className="runtime-approval-actions">
+                          <button
+                            type="button"
+                            className="runtime-reject-button"
+                            onClick={() =>
+                              handleApprovalDecision(approvalId, "deny")
+                            }
+                            disabled={!approvalId || approvingId === approvalId}
+                          >
+                            {approvingId === approvalId
+                              ? "Please wait..."
+                              : "Deny Request"}
+                          </button>
+
+                          <button
+                            type="button"
+                            className="runtime-approve-button"
+                            onClick={() =>
+                              handleApprovalDecision(approvalId, "approve")
+                            }
+                            disabled={!approvalId || approvingId === approvalId}
+                          >
+                            {approvingId === approvalId
+                              ? "Please wait..."
+                              : "Allow Request"}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
               </div>
             </section>
 
@@ -1236,7 +1477,9 @@ function App() {
                   </p>
                 </div>
 
-                <span className="record-count">0 decisions</span>
+                <span className="record-count">
+                  {approvalHistory.length} decisions
+                </span>
               </div>
 
               <div className="runtime-history-table-wrapper">
@@ -1245,17 +1488,60 @@ function App() {
                     <tr>
                       <th>Timestamp</th>
                       <th>Request ID</th>
+                      <th>Agent</th>
                       <th>Approved By</th>
                       <th>Decision</th>
                     </tr>
                   </thead>
 
                   <tbody>
-                    <tr>
-                      <td colSpan="4" className="empty-state">
-                        No approval decisions recorded yet.
-                      </td>
-                    </tr>
+                    {approvalHistory.length === 0 ? (
+                      <tr>
+                        <td colSpan="5" className="empty-state">
+                          No approval decisions recorded yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      approvalHistory.map((item, index) => (
+                        <tr
+                          key={
+                            item.approval_id ||
+                            item.request_id ||
+                            index
+                          }
+                        >
+                          <td>
+                            {item.decided_at
+                              ? new Date(item.decided_at).toLocaleString()
+                              : item.requested_at
+                                ? new Date(item.requested_at).toLocaleString()
+                                : "N/A"}
+                          </td>
+
+                          <td className="request-id">
+                            {item.request_id || "N/A"}
+                          </td>
+
+                          <td>{item.agent_name || item.agent_id || "N/A"}</td>
+
+                          <td>{item.approver_id || "N/A"}</td>
+
+                          <td>
+                            <span
+                              className={`decision ${
+                                item.status === "approved"
+                                  ? "allow"
+                                  : item.status === "denied"
+                                    ? "deny"
+                                    : "require_approval"
+                              }`}
+                            >
+                              {item.status || "pending"}
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
