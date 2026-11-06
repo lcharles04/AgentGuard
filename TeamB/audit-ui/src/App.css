@@ -2652,3 +2652,1091 @@ td,
     font-size: 16px;
 }
 
+
+/* =========================================================
+   AGENTGUARD — RUNTIME PAGE
+   Dark navy + neon cyan, green, purple and pink
+   ========================================================= */
+
+.runtime-heading {
+  align-items: center;
+}
+
+.runtime-demo-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 13px;
+  color: #38B6C9;
+  background: rgba(56, 182, 201, 0.09);
+  border: 1px solid rgba(56, 182, 201, 0.35);
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+
+.runtime-live-dot,
+.runtime-security-dot {
+  width: 8px;
+  height: 8px;
+  display: inline-block;
+  border-radius: 50%;
+  background: #45F0A1;
+  box-shadow: 0 0 10px rgba(69, 240, 161, 0.8);
+}
+
+.runtime-overview {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.runtime-overview-card {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 20px;
+  min-height: 95px;
+  background: linear-gradient(145deg, #172B46, #102039);
+  border: 1px solid #2B405C;
+  border-radius: 12px;
+  transition: 0.2s ease;
+}
+
+.runtime-overview-card:hover {
+  transform: translateY(-3px);
+  border-color: #526B89;
+}
+
+.runtime-overview-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 43px;
+  height: 43px;
+  flex-shrink: 0;
+  border-radius: 11px;
+  font-size: 23px;
+  font-weight: 800;
+}
+
+.runtime-overview-icon.cyan {
+  color: #38D9F2;
+  background: rgba(56, 217, 242, 0.12);
+  box-shadow: 0 0 14px rgba(56, 217, 242, 0.12);
+}
+
+.runtime-overview-icon.green {
+  color: #45F0A1;
+  background: rgba(69, 240, 161, 0.12);
+  box-shadow: 0 0 14px rgba(69, 240, 161, 0.12);
+}
+
+.runtime-overview-icon.pink {
+  color: #FF718D;
+  background: rgba(255, 113, 141, 0.12);
+  box-shadow: 0 0 14px rgba(255, 113, 141, 0.12);
+}
+
+.runtime-overview-icon.purple {
+  color: #BE91FF;
+  background: rgba(190, 145, 255, 0.12);
+  box-shadow: 0 0 14px rgba(190, 145, 255, 0.12);
+}
+
+.runtime-overview-label {
+  display: block;
+  color: #94A3B8;
+  font-size: 12px;
+  margin-bottom: 5px;
+}
+
+.runtime-overview-card strong {
+  color: #FFFFFF;
+  font-size: 25px;
+  font-weight: 800;
+}
+
+.runtime-generator-panel,
+.runtime-result-panel,
+.runtime-history-panel {
+  padding: 25px;
+  margin-bottom: 22px;
+  background: linear-gradient(145deg, #14243B, #101E33);
+  border: 1px solid #2B405C;
+  border-radius: 13px;
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.13);
+}
+
+.runtime-section-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 23px;
+}
+
+.runtime-section-kicker {
+  display: block;
+  margin-bottom: 8px;
+  color: #38B6C9;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+}
+
+.runtime-section-heading h2 {
+  margin: 0 0 7px;
+  color: #FFFFFF;
+  font-size: 21px;
+}
+
+.runtime-section-heading p {
+  margin: 0;
+  color: #94A3B8;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.runtime-ai-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 43px;
+  height: 43px;
+  flex-shrink: 0;
+  color: #38D9F2;
+  background: rgba(56, 217, 242, 0.1);
+  border: 1px solid rgba(56, 217, 242, 0.3);
+  border-radius: 12px;
+  font-size: 24px;
+  box-shadow: 0 0 16px rgba(56, 217, 242, 0.1);
+}
+
+.runtime-context-area label {
+  display: block;
+  margin-bottom: 10px;
+  color: #C0CCDC;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.runtime-context-area textarea {
+  width: 100%;
+  min-height: 100px;
+  padding: 14px 16px;
+  resize: vertical;
+  color: #FFFFFF;
+  background: #0B1628;
+  border: 1px solid #405571;
+  border-radius: 9px;
+  outline: none;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  box-sizing: border-box;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.runtime-context-area textarea:focus {
+  border-color: #38B6C9;
+  box-shadow: 0 0 0 3px rgba(56, 182, 201, 0.12);
+}
+
+.runtime-context-area textarea::placeholder {
+  color: #64748B;
+}
+
+.runtime-generator-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin-top: 18px;
+}
+
+.runtime-generator-footer > span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #94A3B8;
+  font-size: 12px;
+}
+
+.runtime-generate-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px 20px;
+  color: #071726;
+  background: linear-gradient(110deg, #38D9F2, #45F0A1);
+  border: none;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 0 17px rgba(56, 217, 242, 0.2);
+  transition: 0.2s ease;
+}
+
+.runtime-generate-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 0 24px rgba(56, 217, 242, 0.38);
+  filter: brightness(1.08);
+}
+
+.runtime-generate-button span {
+  font-size: 17px;
+}
+
+.runtime-request-id {
+  padding: 8px 11px;
+  color: #38D9F2;
+  background: rgba(56, 217, 242, 0.08);
+  border: 1px solid rgba(56, 217, 242, 0.25);
+  border-radius: 7px;
+  font-family: monospace;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.runtime-agent-banner {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 19px;
+  margin-bottom: 18px;
+  background: linear-gradient(
+    110deg,
+    rgba(56, 182, 201, 0.11),
+    rgba(167, 139, 250, 0.07)
+  );
+  border: 1px solid rgba(56, 182, 201, 0.3);
+  border-radius: 10px;
+}
+
+.runtime-agent-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 49px;
+  height: 49px;
+  flex-shrink: 0;
+  color: #38D9F2;
+  background: rgba(56, 217, 242, 0.13);
+  border: 1px solid rgba(56, 217, 242, 0.35);
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 900;
+  box-shadow: 0 0 15px rgba(56, 217, 242, 0.12);
+}
+
+.runtime-field-label {
+  display: block;
+  margin-bottom: 7px;
+  color: #94A3B8;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.runtime-agent-banner h3 {
+  margin: 0 0 4px;
+  color: #FFFFFF;
+  font-size: 18px;
+}
+
+.runtime-agent-banner code {
+  color: #94A3B8;
+  font-size: 11px;
+}
+
+.runtime-auto-badge {
+  margin-left: auto;
+  padding: 7px 10px;
+  color: #BE91FF;
+  background: rgba(190, 145, 255, 0.1);
+  border: 1px solid rgba(190, 145, 255, 0.3);
+  border-radius: 6px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  text-align: center;
+}
+
+.runtime-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 13px;
+  margin-bottom: 15px;
+}
+
+.runtime-detail-card {
+  padding: 16px;
+  background: #0B1628;
+  border: 1px solid #2B405C;
+  border-radius: 9px;
+}
+
+.runtime-detail-card strong {
+  color: #FFFFFF;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.runtime-risk {
+  display: inline-block;
+}
+
+.runtime-risk.low {
+  color: #45F0A1 !important;
+}
+
+.runtime-risk.medium {
+  color: #FFD45C !important;
+}
+
+.runtime-risk.high {
+  color: #FF718D !important;
+}
+
+.runtime-context-display {
+  padding: 17px;
+  margin-bottom: 20px;
+  background: rgba(11, 22, 40, 0.7);
+  border: 1px solid #2B405C;
+  border-radius: 9px;
+}
+
+.runtime-context-display p {
+  margin: 0;
+  color: #C0CCDC;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.runtime-decision-area {
+  padding: 20px;
+  background: #0B1628;
+  border: 1px solid #405571;
+  border-radius: 10px;
+}
+
+.runtime-decision-heading,
+.runtime-execution-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+}
+
+.runtime-decision-heading h3 {
+  margin: 0;
+  color: #FFFFFF;
+  font-size: 17px;
+}
+
+.runtime-decision-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 9px 13px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+}
+
+.runtime-decision-badge.allow,
+.runtime-table-decision.allow {
+  color: #45F0A1;
+  background: rgba(69, 240, 161, 0.1);
+  border-color: rgba(69, 240, 161, 0.35);
+}
+
+.runtime-decision-badge.deny,
+.runtime-table-decision.deny {
+  color: #FF718D;
+  background: rgba(255, 113, 141, 0.1);
+  border-color: rgba(255, 113, 141, 0.35);
+}
+
+.runtime-decision-badge.require_approval,
+.runtime-table-decision.require_approval {
+  color: #BE91FF;
+  background: rgba(190, 145, 255, 0.1);
+  border-color: rgba(190, 145, 255, 0.35);
+}
+
+.runtime-reason {
+  margin: 15px 0 0;
+  color: #C0CCDC;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.runtime-approval-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 17px;
+  margin-top: 20px;
+  background: rgba(190, 145, 255, 0.07);
+  border: 1px solid rgba(190, 145, 255, 0.3);
+  border-radius: 9px;
+}
+
+.runtime-approval-box strong {
+  color: #D5B8FF;
+  font-size: 14px;
+}
+
+.runtime-approval-box p {
+  margin: 5px 0 0;
+  color: #AAB7C9;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.runtime-approval-actions {
+  display: flex;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.runtime-approve-button,
+.runtime-reject-button {
+  padding: 10px 15px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.runtime-approve-button {
+  color: #071C14;
+  background: #45F0A1;
+  border: 1px solid #45F0A1;
+  box-shadow: 0 0 12px rgba(69, 240, 161, 0.13);
+}
+
+.runtime-reject-button {
+  color: #FF718D;
+  background: rgba(255, 113, 141, 0.08);
+  border: 1px solid rgba(255, 113, 141, 0.5);
+}
+
+.runtime-approve-button:hover,
+.runtime-reject-button:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.1);
+}
+
+.runtime-execution {
+  padding: 17px 19px;
+  margin-top: 15px;
+  background: rgba(56, 182, 201, 0.055);
+  border: 1px solid rgba(56, 182, 201, 0.2);
+  border-radius: 9px;
+}
+
+.runtime-execution-status {
+  font-size: 12px;
+  font-weight: 800;
+  text-align: right;
+}
+
+.runtime-execution-status.allow {
+  color: #45F0A1;
+}
+
+.runtime-execution-status.deny {
+  color: #FF718D;
+}
+
+.runtime-execution-status.require_approval {
+  color: #BE91FF;
+}
+
+.runtime-execution > p {
+  margin: 10px 0 5px;
+  color: #C0CCDC;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.runtime-demo-disclaimer {
+  display: block;
+  margin-top: 10px;
+  color: #94A3B8;
+  font-size: 11px;
+}
+
+.runtime-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 245px;
+  padding: 30px;
+  margin-bottom: 22px;
+  text-align: center;
+  background: linear-gradient(145deg, #14243B, #101E33);
+  border: 1px dashed #405571;
+  border-radius: 13px;
+}
+
+.runtime-empty-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 58px;
+  margin-bottom: 17px;
+  color: #38D9F2;
+  background: rgba(56, 217, 242, 0.1);
+  border: 1px solid rgba(56, 217, 242, 0.25);
+  border-radius: 15px;
+  font-size: 28px;
+}
+
+.runtime-empty-state h2 {
+  margin: 0 0 9px;
+  color: #FFFFFF;
+  font-size: 18px;
+}
+
+.runtime-empty-state p {
+  max-width: 440px;
+  margin: 0;
+  color: #94A3B8;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.runtime-history-empty {
+  padding: 35px 15px;
+  color: #94A3B8;
+  font-size: 13px;
+  text-align: center;
+}
+
+.runtime-history-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.runtime-history-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.runtime-history-table th {
+  padding: 13px 12px;
+  color: #94A3B8;
+  background: #0B1628;
+  border-bottom: 1px solid #2B405C;
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.runtime-history-table td {
+  padding: 14px 12px;
+  color: #C0CCDC;
+  border-bottom: 1px solid rgba(43, 64, 92, 0.65);
+  font-size: 12px;
+}
+
+.runtime-history-table tbody tr:hover {
+  background: rgba(56, 182, 201, 0.045);
+}
+
+.runtime-history-table tr.runtime-history-selected {
+  background: rgba(56, 182, 201, 0.07);
+}
+
+.runtime-table-decision {
+  display: inline-block;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  font-size: 9px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+@media (max-width: 1050px) {
+  .runtime-overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 650px) {
+  .runtime-heading,
+  .runtime-generator-footer,
+  .runtime-approval-box {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .runtime-demo-label {
+    align-self: flex-start;
+  }
+
+  .runtime-overview {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .runtime-overview-card {
+    padding: 13px;
+    gap: 10px;
+  }
+
+  .runtime-overview-icon {
+    width: 35px;
+    height: 35px;
+  }
+
+  .runtime-overview-label {
+    font-size: 10px;
+  }
+
+  .runtime-overview-card strong {
+    font-size: 21px;
+  }
+
+  .runtime-generator-panel,
+  .runtime-result-panel,
+  .runtime-history-panel {
+    padding: 17px;
+  }
+
+  .runtime-detail-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .runtime-agent-banner {
+    flex-wrap: wrap;
+  }
+
+  .runtime-auto-badge {
+    margin-left: 0;
+  }
+
+  .runtime-request-id {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .runtime-decision-heading,
+  .runtime-execution-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .runtime-approval-actions {
+    width: 100%;
+  }
+
+  .runtime-approval-actions button {
+    flex: 1;
+  }
+
+  .runtime-generate-button {
+    width: 100%;
+  }
+}
+/* Reduce the empty-state shield icon */
+.runtime-empty-approval-icon {
+  width: 64px;
+  height: 64px;
+  min-width: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 16px;
+}
+
+.runtime-empty-approval-icon svg {
+  width: 32px !important;
+  height: 32px !important;
+  max-width: 32px;
+  max-height: 32px;
+}
+
+/* =========================================================
+   AGENTGUARD — UPDATED RUNTIME UI
+   Request Generator, Pending Approvals, Approval History
+   ========================================================= */
+
+/* Runtime panels */
+
+.runtime-generator-panel,
+.runtime-history-panel {
+  background: linear-gradient(145deg, #172D49, #14243B);
+  border: 1px solid #527397;
+  border-radius: 13px;
+  box-shadow: 0 5px 20px rgba(3, 12, 28, 0.22);
+}
+
+/* Section headings */
+
+.runtime-section-heading {
+  align-items: center;
+  margin-bottom: 22px;
+}
+
+.runtime-section-heading h2 {
+  color: #FFFFFF;
+  font-size: 20px;
+  font-weight: 750;
+}
+
+.runtime-section-heading p {
+  color: #B8CBE1;
+  font-size: 13px;
+}
+
+/* Section labels */
+
+.runtime-section-kicker {
+  color: #65B7FF;
+  font-size: 10px;
+  letter-spacing: 1.4px;
+}
+
+/* Request generator icon */
+
+.runtime-ai-icon {
+  color: #65B7FF;
+  background: rgba(101, 183, 255, 0.10);
+  border: 1px solid rgba(101, 183, 255, 0.4);
+  box-shadow: 0 0 14px rgba(101, 183, 255, 0.12);
+}
+
+/* Generate button */
+
+.runtime-generate-button {
+  color: #071726;
+  background: linear-gradient(110deg, #65B7FF, #54DDF0);
+  border: 1px solid #65B7FF;
+  box-shadow: 0 0 14px rgba(101, 183, 255, 0.18);
+}
+
+.runtime-generate-button:hover:not(:disabled) {
+  background: linear-gradient(110deg, #82C7FF, #75E8F5);
+  box-shadow: 0 0 20px rgba(101, 183, 255, 0.35);
+}
+
+.runtime-generate-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+  filter: none;
+  box-shadow: none;
+}
+
+/* Pending approvals card */
+
+.runtime-approval-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.runtime-approval-card {
+  padding: 21px;
+  background: #203B5B;
+  border: 1px solid #527397;
+  border-radius: 11px;
+}
+
+.runtime-approval-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding-bottom: 17px;
+  border-bottom: 1px solid #385575;
+}
+
+.runtime-approval-card-header strong {
+  display: block;
+  color: #FFFFFF;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.runtime-field-label {
+  color: #B0BFD2;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 1px;
+}
+
+.runtime-decision-badge.require_approval {
+  color: #FFE69A;
+  background: rgba(130, 94, 20, 0.25);
+  border: 1px solid #FFD45C;
+  box-shadow: 0 0 7px rgba(255, 212, 92, 0.15);
+}
+
+/* Request information */
+
+.runtime-approval-card-details {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px 18px;
+  padding: 20px 0;
+}
+
+.runtime-approval-card-details > div {
+  min-width: 0;
+}
+
+.runtime-approval-card-details strong {
+  display: block;
+  color: #E5EFFB;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Approval action buttons */
+
+.runtime-approval-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 17px;
+  border-top: 1px solid #385575;
+}
+
+.runtime-approve-button,
+.runtime-reject-button {
+  min-width: 125px;
+  padding: 10px 15px;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.runtime-approve-button {
+  color: #071C14;
+  background: #45F0A1;
+  border: 1px solid #45F0A1;
+}
+
+.runtime-reject-button {
+  color: #FFADB9;
+  background: rgba(255, 101, 125, 0.10);
+  border: 1px solid #FF657D;
+}
+
+.runtime-approve-button:disabled,
+.runtime-reject-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+  filter: none;
+  box-shadow: none;
+}
+
+/* Empty approval message */
+
+.runtime-empty-note {
+  margin: 15px 0 0;
+  color: #A0AEC0;
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+/* Approval history table */
+
+.runtime-history-table-wrapper {
+  border: 1px solid #385575;
+  border-radius: 9px;
+  overflow-x: auto;
+}
+
+.runtime-history-table {
+  min-width: 850px;
+}
+
+.runtime-history-table th {
+  padding: 15px 13px;
+  color: #C0CCDC;
+  background: #203B5B;
+  border-bottom: 1px solid #527397;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.7px;
+}
+
+.runtime-history-table td {
+  padding: 17px 13px;
+  color: #E5EFFB;
+  border-bottom: 1px solid #385575;
+  font-size: 12px;
+}
+
+.runtime-history-table .empty-state {
+  padding: 35px 15px;
+  color: #A0AEC0;
+  text-align: center;
+  font-size: 13px;
+}
+
+/* Record count */
+
+.runtime-history-panel .record-count {
+  flex-shrink: 0;
+  padding: 7px 11px;
+  color: #65B7FF;
+  background: rgba(101, 183, 255, 0.10);
+  border: 1px solid rgba(101, 183, 255, 0.35);
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Responsive Runtime layout */
+
+@media (max-width: 650px) {
+  .runtime-approval-card {
+    padding: 16px;
+  }
+
+  .runtime-approval-card-details {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 12px;
+  }
+
+  .runtime-approval-card-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .runtime-approval-actions {
+    flex-direction: column-reverse;
+  }
+
+  .runtime-approval-actions button {
+    width: 100%;
+  }
+
+  .runtime-section-heading {
+    align-items: flex-start;
+  }
+}
+/* =========================================================
+   RUNTIME — SPACING AND BUTTON POLISH
+   ========================================================= */
+
+/* Match the horizontal margins of the Audit Records panel */
+
+.runtime-generator-panel,
+.runtime-history-panel {
+  width: auto;
+  margin-left: 40px;
+  margin-right: 40px;
+  box-sizing: border-box;
+}
+
+/* Neon Generate Request button */
+
+.runtime-generate-button {
+  color: #071726;
+  background: linear-gradient(110deg, #65B7FF, #54DDF0);
+  border: 1px solid #65B7FF;
+  box-shadow:
+    0 0 8px rgba(101, 183, 255, 0.35),
+    0 0 18px rgba(84, 221, 240, 0.18);
+}
+
+.runtime-generate-button:hover:not(:disabled) {
+  background: linear-gradient(110deg, #82C7FF, #75E8F5);
+  box-shadow:
+    0 0 12px rgba(101, 183, 255, 0.55),
+    0 0 24px rgba(84, 221, 240, 0.3);
+}
+
+/* Neon Deny Request button */
+
+.runtime-reject-button {
+  color: #FF8FA0;
+  background: rgba(255, 55, 90, 0.12);
+  border: 1px solid #FF4D6D;
+  box-shadow: 0 0 10px rgba(255, 77, 109, 0.22);
+}
+
+.runtime-reject-button:hover:not(:disabled) {
+  color: #FFFFFF;
+  background: rgba(255, 55, 90, 0.25);
+  box-shadow: 0 0 16px rgba(255, 77, 109, 0.45);
+}
+
+/* Neon Allow Request button */
+
+.runtime-approve-button {
+  color: #062719;
+  background: #45F0A1;
+  border: 1px solid #45F0A1;
+  box-shadow: 0 0 10px rgba(69, 240, 161, 0.25);
+}
+
+.runtime-approve-button:hover:not(:disabled) {
+  background: #70FFBB;
+  box-shadow: 0 0 18px rgba(69, 240, 161, 0.5);
+}
+
+/* Keep disabled buttons from appearing active */
+
+.runtime-generate-button:disabled,
+.runtime-reject-button:disabled,
+.runtime-approve-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
+
+/* Make the empty-state message smaller */
+
+.runtime-empty-note {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* Also cover the older empty-state layout if it is being used */
+
+.runtime-empty-state h3 {
+  font-size: 16px;
+}
+
+.runtime-empty-state p {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* Smaller margins on narrow screens */
+
+@media (max-width: 900px) {
+  .runtime-generator-panel,
+  .runtime-history-panel {
+    margin-left: 16px;
+    margin-right: 16px;
+  }
+}

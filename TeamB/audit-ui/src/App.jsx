@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import "./App.css";
 
@@ -218,7 +219,7 @@ function Login({ onLogin }) {
           </button>
         </form>
 
-        <p className="login-footer">Authorized demo users only</p>
+        <p className="login-footer">Authorized users only</p>
       </section>
     </main>
   );
@@ -246,90 +247,95 @@ function App() {
   const [roleMessage, setRoleMessage] = useState("");
   const [roleHistoryPage, setRoleHistoryPage] = useState(1);
   const [pendingAdmin, setPendingAdmin] = useState(false);
-const currentAgent = AGENTS.find((agent) => agent.id === selectedAgent);
-const roleHistoryTotalPages = Math.max(
-  1,
-  Math.ceil(roleHistory.length / ROLE_HISTORY_PER_PAGE)
-);
 
-const safeRoleHistoryPage = Math.min(
-  roleHistoryPage,
-  roleHistoryTotalPages
-);
+  const currentAgent = AGENTS.find(
+    (agent) => agent.id === selectedAgent
+  );
 
-const roleHistoryStartIndex =
-  (safeRoleHistoryPage - 1) * ROLE_HISTORY_PER_PAGE;
+  const roleHistoryTotalPages = Math.max(
+    1,
+    Math.ceil(roleHistory.length / ROLE_HISTORY_PER_PAGE)
+  );
 
-const paginatedRoleHistory = roleHistory.slice(
-  roleHistoryStartIndex,
-  roleHistoryStartIndex + ROLE_HISTORY_PER_PAGE
-);
-useEffect(() => {
-  async function loadRoleHistory() {
-    try {
-      const response = await fetch(`${ROLE_API_URL}/role-activity`, {
-        headers: {
-          "X-Admin-Secret": ADMIN_SECRET,
-        },
-      });
+  const safeRoleHistoryPage = Math.min(
+    roleHistoryPage,
+    roleHistoryTotalPages
+  );
 
-      if (!response.ok) {
-        throw new Error("Failed to load role activity.");
+  const roleHistoryStartIndex =
+    (safeRoleHistoryPage - 1) * ROLE_HISTORY_PER_PAGE;
+
+  const paginatedRoleHistory = roleHistory.slice(
+    roleHistoryStartIndex,
+    roleHistoryStartIndex + ROLE_HISTORY_PER_PAGE
+  );
+
+  useEffect(() => {
+    async function loadRoleHistory() {
+      try {
+        const response = await fetch(`${ROLE_API_URL}/role-activity`, {
+          headers: {
+            "X-Admin-Secret": ADMIN_SECRET,
+          },
+        });
+
+        if (!response.ok) {
+          throw new Error("Failed to load role activity.");
+        }
+
+        const data = await response.json();
+
+        setRoleHistory(
+          (data.activity || []).map((entry, index) => {
+            const agent = AGENTS.find(
+              (item) => item.id === entry.agent_id
+            );
+
+            return {
+              id: `${entry.timestamp}-${entry.agent_id}-${entry.role}-${index}`,
+              agentId: entry.agent_id,
+              agentName: agent?.name || entry.agent_id,
+              role: entry.role,
+              action: entry.action,
+              status: entry.status,
+              timestamp: new Date(entry.timestamp).toLocaleString(),
+            };
+          })
+        );
+      } catch (error) {
+        console.error("Error loading role activity:", error);
       }
-
-      const data = await response.json();
-
-      setRoleHistory(
-        (data.activity || []).map((entry, index) => {
-          const agent = AGENTS.find(
-            (item) => item.id === entry.agent_id
-          );
-
-          return {
-            id: `${entry.timestamp}-${entry.agent_id}-${entry.role}-${index}`,
-            agentId: entry.agent_id,
-            agentName: agent?.name || entry.agent_id,
-            role: entry.role,
-            action: entry.action,
-            status: entry.status,
-            timestamp: new Date(entry.timestamp).toLocaleString(),
-          };
-        })
-      );
-    } catch (error) {
-      console.error("Error loading role activity:", error);
     }
-  }
 
-  loadRoleHistory();
-}, []);
+    loadRoleHistory();
+  }, []);
 
-useEffect(() => {
-  async function loadAgentRoles() {
-    try {
-      const results = await Promise.all(
-        AGENTS.map(async (agent) => {
-          const response = await fetch(
-            `${ROLE_API_URL}/agents/${agent.id}/roles`
-          );
+  useEffect(() => {
+    async function loadAgentRoles() {
+      try {
+        const results = await Promise.all(
+          AGENTS.map(async (agent) => {
+            const response = await fetch(
+              `${ROLE_API_URL}/agents/${agent.id}/roles`
+            );
 
-          if (!response.ok) {
-            throw new Error(`Failed to load roles for ${agent.name}`);
-          }
+            if (!response.ok) {
+              throw new Error(`Failed to load roles for ${agent.name}`);
+            }
 
-          const data = await response.json();
-          return [agent.id, data.roles || []];
-        })
-      );
+            const data = await response.json();
+            return [agent.id, data.roles || []];
+          })
+        );
 
-      setRoleDrafts(Object.fromEntries(results));
-    } catch (error) {
-      console.error("Error loading saved roles:", error);
+        setRoleDrafts(Object.fromEntries(results));
+      } catch (error) {
+        console.error("Error loading saved roles:", error);
+      }
     }
-  }
 
-  loadAgentRoles();
-}, []);
+    loadAgentRoles();
+  }, []);
 
   function handleLogin(accessToken) {
     sessionStorage.setItem(TOKEN_KEY, accessToken);
@@ -427,22 +433,10 @@ useEffect(() => {
     };
   }, [token]);
 
-  // Filter all records before applying pagination.
   const filteredRecords = records.filter((record) => {
-    const isDenied =
-      record.decision === "DENY" ||
-      record.result === "blocked: human denied approval";
-    const isAllowed =
-      record.decision === "ALLOW" ||
-      (record.decision === "REQUIRE_APPROVAL" &&
-        record.result?.startsWith("[mock"));
-
     const matchesDecision =
       decisionFilter === "ALL" ||
-      (decisionFilter === "DENY" && isDenied) ||
-      (decisionFilter === "ALLOW" && isAllowed) ||
-      (decisionFilter === "REQUIRE_APPROVAL" &&
-        record.result === "waiting for human approval");
+      record.decision === decisionFilter;
 
     const searchableText = [
       record.request_id,
@@ -455,7 +449,10 @@ useEffect(() => {
       .join(" ")
       .toLowerCase();
 
-    return matchesDecision && searchableText.includes(search.toLowerCase());
+    return (
+      matchesDecision &&
+      searchableText.includes(search.toLowerCase())
+    );
   });
 
   const totalPages = Math.max(
@@ -480,19 +477,15 @@ useEffect(() => {
   );
 
   const allowed = records.filter(
-    (r) =>
-      r.decision === "ALLOW" ||
-      (r.decision === "REQUIRE_APPROVAL" && r.result?.startsWith("[mock"))
+    (record) => record.decision === "ALLOW"
   ).length;
 
   const denied = records.filter(
-    (r) =>
-      r.decision === "DENY" ||
-      r.result === "blocked: human denied approval"
+    (record) => record.decision === "DENY"
   ).length;
 
   const approval = records.filter(
-    (r) => r.result === "waiting for human approval"
+    (record) => record.decision === "REQUIRE_APPROVAL"
   ).length;
 
   function exportCSV() {
@@ -537,8 +530,8 @@ useEffect(() => {
 
     URL.revokeObjectURL(url);
   }
-function getAgentRoles
-  (agentId) {
+
+  function getAgentRoles(agentId) {
     return roleDrafts[agentId] || [];
   }
 
@@ -593,7 +586,10 @@ function getAgentRoles
     if (!currentRoles.includes("Admin")) {
       setRoleDrafts((previous) => ({
         ...previous,
-        [selectedAgent]: [...(previous[selectedAgent] || []), "Admin"],
+        [selectedAgent]: [
+          ...(previous[selectedAgent] || []),
+          "Admin",
+        ],
       }));
 
       addRoleHistory(
@@ -610,59 +606,59 @@ function getAgentRoles
     );
   }
 
- async function confirmRoleChanges() {
-  setRoleMessage("");
+  async function confirmRoleChanges() {
+    setRoleMessage("");
 
-  try {
-    const response = await fetch(
-      `${ROLE_API_URL}/agents/${selectedAgent}/roles`,
-      {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Admin-Secret": ADMIN_SECRET,
-        },
-        body: JSON.stringify({
-          roles: getAgentRoles(selectedAgent),
-        }),
-      }
-    );
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(
-        data.detail || `Failed to save roles (${response.status}).`
-      );
-    }
-
-    setRoleHistory((previous) =>
-      previous.map((entry) => {
-        if (
-          entry.agentId !== selectedAgent ||
-          entry.status !== "Pending confirmation"
-        ) {
-          return entry;
+    try {
+      const response = await fetch(
+        `${ROLE_API_URL}/agents/${selectedAgent}/roles`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Admin-Secret": ADMIN_SECRET,
+          },
+          body: JSON.stringify({
+            roles: getAgentRoles(selectedAgent),
+          }),
         }
+      );
 
-        return {
-          ...entry,
-          status: "Saved to backend",
-        };
-      })
-    );
+      const data = await response.json();
 
-    setRoleMessage(
-      `Roles saved successfully for ${currentAgent?.name || selectedAgent}.`
-    );
-  } catch (error) {
-    setRoleMessage(`Could not save roles: ${error.message}`);
+      if (!response.ok) {
+        throw new Error(
+          data.detail || `Failed to save roles (${response.status}).`
+        );
+      }
+
+      setRoleHistory((previous) =>
+        previous.map((entry) => {
+          if (
+            entry.agentId !== selectedAgent ||
+            entry.status !== "Pending confirmation"
+          ) {
+            return entry;
+          }
+
+          return {
+            ...entry,
+            status: "Saved to backend",
+          };
+        })
+      );
+
+      setRoleMessage(
+        `Roles saved successfully for ${currentAgent?.name || selectedAgent}.`
+      );
+    } catch (error) {
+      setRoleMessage(`Could not save roles: ${error.message}`);
+    }
   }
-}
+
   if (!token) {
     return <Login onLogin={handleLogin} />;
   }
-
 
   return (
     <div className="app-shell">
@@ -671,6 +667,7 @@ function getAgentRoles
           <div className="brand-icon">
             <ShieldIcon />
           </div>
+
           <div className="brand-text">
             <h2>AgentGuard</h2>
             <span>Security Console</span>
@@ -695,6 +692,18 @@ function getAgentRoles
 
         <button
           type="button"
+          className={`nav-item ${activePage === "runtime" ? "active" : ""}`}
+          onClick={() => {
+            setActivePage("runtime");
+            setRoleMessage("");
+          }}
+        >
+          <span className="nav-icon">⌘</span>
+          Runtime
+        </button>
+
+        <button
+          type="button"
           className={`nav-item ${activePage === "audit" ? "active" : ""}`}
           onClick={() => {
             setActivePage("audit");
@@ -706,8 +715,6 @@ function getAgentRoles
         </button>
 
         <div className="sidebar-bottom">
-          <span className="status-dot" />
-          <span>Local demo</span>
           <p>Agent access and audit monitoring</p>
         </div>
       </aside>
@@ -716,11 +723,14 @@ function getAgentRoles
         <header className="topbar">
           <span>
             AgentGuard /{" "}
-            {activePage === "roles" ? "Role Management" : "Audit Dashboard"}
+            {activePage === "roles"
+              ? "Role Management"
+              : activePage === "runtime"
+                ? "Runtime"
+                : "Audit Dashboard"}
           </span>
 
           <div className="topbar-actions">
-            <span className="environment">LOCAL DEMO</span>
             <button className="logout-button" onClick={handleLogout}>
               Log out
             </button>
@@ -735,7 +745,9 @@ function getAgentRoles
                   <ShieldIcon className="eyebrow-shield" />
                   IDENTITY &amp; ACCESS MANAGEMENT
                 </p>
+
                 <h1>Role Management</h1>
+
                 <p className="subtitle">
                   Review agent identities and manage their role assignments.
                 </p>
@@ -750,7 +762,10 @@ function getAgentRoles
                     Select an agent to review and manage its role assignments.
                   </p>
                 </div>
-                <span className="record-count">{AGENTS.length} agents</span>
+
+                <span className="record-count">
+                  {AGENTS.length} agents
+                </span>
               </div>
 
               <div className="role-workspace">
@@ -773,8 +788,12 @@ function getAgentRoles
                           setRoleMessage("");
                         }}
                       >
-                        <span className="agent-list-name">{agent.name}</span>
+                        <span className="agent-list-name">
+                          {agent.name}
+                        </span>
+
                         <code>{agent.id}</code>
+
                         <span className="agent-list-category">
                           {agent.category}
                         </span>
@@ -791,14 +810,19 @@ function getAgentRoles
                           <span className="role-field-label">
                             AGENT IDENTITY
                           </span>
+
                           <h3>{currentAgent.name}</h3>
                           <code>{currentAgent.id}</code>
                           <p>{currentAgent.description}</p>
                         </div>
 
                         <div className="role-agent-meta">
-                          <span className="role-field-label">CATEGORY</span>
+                          <span className="role-field-label">
+                            CATEGORY
+                          </span>
+
                           <strong>{currentAgent.category}</strong>
+
                           <span className="role-assignment-count">
                             {getAgentRoles(selectedAgent).length} roles assigned
                           </span>
@@ -817,9 +841,9 @@ function getAgentRoles
 
                       <div className="role-options">
                         {AVAILABLE_ROLES.map((role) => {
-                          const checked = getAgentRoles(selectedAgent).includes(
-                            role.name
-                          );
+                          const checked = getAgentRoles(
+                            selectedAgent
+                          ).includes(role.name);
 
                           return (
                             <label
@@ -894,6 +918,7 @@ function getAgentRoles
                     during this session.
                   </p>
                 </div>
+
                 <span className="record-count">
                   {roleHistory.length} events
                 </span>
@@ -904,7 +929,9 @@ function getAgentRoles
                   <div className="role-history-empty-icon">
                     <ShieldIcon />
                   </div>
+
                   <h3>No role activity yet</h3>
+
                   <p>
                     Role assignment requests and changes will appear here when
                     you begin managing agent access.
@@ -927,28 +954,32 @@ function getAgentRoles
                       {paginatedRoleHistory.map((entry) => (
                         <tr key={entry.id}>
                           <td>{entry.timestamp}</td>
+
                           <td>
                             <strong>{entry.agentName}</strong>
                             <span className="secondary-cell">
                               {entry.agentId}
                             </span>
                           </td>
+
                           <td>
-  <span
-    className={`role-history-badge ${
-      entry.role?.toLowerCase() === "read-only"
-        ? "read-only"
-        : entry.role?.toLowerCase() === "modify"
-        ? "modify"
-        : entry.role?.toLowerCase() === "admin"
-        ? "admin"
-        : ""
-    }`}
-  >
-    {entry.role}
-  </span>
-</td>
+                            <span
+                              className={`role-history-badge ${
+                                entry.role?.toLowerCase() === "read-only"
+                                  ? "read-only"
+                                  : entry.role?.toLowerCase() === "modify"
+                                    ? "modify"
+                                    : entry.role?.toLowerCase() === "admin"
+                                      ? "admin"
+                                      : ""
+                              }`}
+                            >
+                              {entry.role}
+                            </span>
+                          </td>
+
                           <td>{entry.action}</td>
+
                           <td>
                             <span className="role-history-status">
                               {entry.status}
@@ -958,68 +989,69 @@ function getAgentRoles
                       ))}
                     </tbody>
                   </table>
-                                </div>
+                </div>
               )}
 
-            {roleHistory.length > ROLE_HISTORY_PER_PAGE && (
-  <div className="pagination">
-    <span className="pagination-info">
-      Showing {roleHistoryStartIndex + 1}–
-      {Math.min(
-        roleHistoryStartIndex + ROLE_HISTORY_PER_PAGE,
-        roleHistory.length
-      )}{" "}
-      of {roleHistory.length} events
-    </span>
+              {roleHistory.length > ROLE_HISTORY_PER_PAGE && (
+                <div className="pagination">
+                  <span className="pagination-info">
+                    Showing {roleHistoryStartIndex + 1}–
+                    {Math.min(
+                      roleHistoryStartIndex + ROLE_HISTORY_PER_PAGE,
+                      roleHistory.length
+                    )}{" "}
+                    of {roleHistory.length} events
+                  </span>
 
-    <div className="pagination-controls">
-      <button
-        type="button"
-        className="pagination-button"
-        onClick={() =>
-          setRoleHistoryPage((page) => Math.max(1, page - 1))
-        }
-        disabled={safeRoleHistoryPage === 1}
-      >
-        ← Previous
-      </button>
+                  <div className="pagination-controls">
+                    <button
+                      type="button"
+                      className="pagination-button"
+                      onClick={() =>
+                        setRoleHistoryPage((page) => Math.max(1, page - 1))
+                      }
+                      disabled={safeRoleHistoryPage === 1}
+                    >
+                      ← Previous
+                    </button>
 
-      {Array.from(
-        { length: roleHistoryTotalPages },
-        (_, index) => index + 1
-      ).map((page) => (
-        <button
-          type="button"
-          key={page}
-          className={`pagination-button pagination-number ${
-            safeRoleHistoryPage === page ? "active" : ""
-          }`}
-          onClick={() => setRoleHistoryPage(page)}
-          aria-current={
-            safeRoleHistoryPage === page ? "page" : undefined
-          }
-        >
-          {page}
-        </button>
-      ))}
+                    {Array.from(
+                      { length: roleHistoryTotalPages },
+                      (_, index) => index + 1
+                    ).map((page) => (
+                      <button
+                        type="button"
+                        key={page}
+                        className={`pagination-button pagination-number ${
+                          safeRoleHistoryPage === page ? "active" : ""
+                        }`}
+                        onClick={() => setRoleHistoryPage(page)}
+                        aria-current={
+                          safeRoleHistoryPage === page ? "page" : undefined
+                        }
+                      >
+                        {page}
+                      </button>
+                    ))}
 
-      <button
-        type="button"
-        className="pagination-button"
-        onClick={() =>
-          setRoleHistoryPage((page) =>
-            Math.min(roleHistoryTotalPages, page + 1)
-          )
-        }
-        disabled={safeRoleHistoryPage === roleHistoryTotalPages}
-      >
-        Next →
-      </button>
-    </div>
-  </div>
-)}
+                    <button
+                      type="button"
+                      className="pagination-button"
+                      onClick={() =>
+                        setRoleHistoryPage((page) =>
+                          Math.min(roleHistoryTotalPages, page + 1)
+                        )
+                      }
+                      disabled={
+                        safeRoleHistoryPage === roleHistoryTotalPages
+                      }
+                    >
+                      Next →
+                    </button>
+                  </div>
+                </div>
+              )}
             </section>
-              
 
             {pendingAdmin && (
               <div
@@ -1086,15 +1118,161 @@ function getAgentRoles
               </div>
             )}
           </>
+        ) : activePage === "runtime" ? (
+          <>
+            {/* RUNTIME PAGE */}
+            <section className="page-heading runtime-heading">
+              <div className="heading-title">
+                <p className="eyebrow">
+                  <ShieldIcon className="eyebrow-shield" />
+                  AI AUTHORIZATION ENGINE
+                </p>
+
+                <h1>Runtime</h1>
+
+                <p className="subtitle">
+                  Generate agent requests and manage authorization approvals.
+                </p>
+              </div>
+            </section>
+
+            {/* REQUEST GENERATOR - KEEPING THIS SECTION AS IS */}
+            <section className="runtime-generator-panel">
+              <div className="runtime-section-heading">
+                <div>
+                  <span className="runtime-section-kicker">
+                    REQUEST GENERATOR
+                  </span>
+
+                  <h2>Generate Authorization Request</h2>
+
+                  <p>
+                    Generate an authorization request for an AI agent.
+                  </p>
+                </div>
+
+                <span className="runtime-ai-icon">✦</span>
+              </div>
+
+              <div className="runtime-generator-footer">
+                <button
+                  type="button"
+                  className="runtime-generate-button"
+                  disabled
+                >
+                  <span>✦</span>
+                  Generate Request
+                </button>
+              </div>
+            </section>
+
+            {/* PENDING HUMAN APPROVALS */}
+            <section className="runtime-history-panel">
+              <div className="runtime-section-heading">
+                <div>
+                  <span className="runtime-section-kicker">
+                    HUMAN REVIEW
+                  </span>
+
+                  <h2>Pending Human Approvals</h2>
+
+                  <p>
+                    Review authorization requests that require administrator
+                    approval.
+                  </p>
+                </div>
+
+                <span className="record-count">0 pending</span>
+              </div>
+
+              <div className="runtime-approval-list">
+                <div className="runtime-approval-card runtime-empty-approval">
+                  <div className="runtime-empty-approval-content">
+                    <div className="runtime-empty-approval-icon">
+                      <ShieldIcon />
+                    </div>
+
+                    <h3>No requests are currently waiting for approval.</h3>
+
+                    <p>
+                      Requests requiring administrator review will appear here.
+                    </p>
+                  </div>
+
+                  <div className="runtime-approval-actions">
+                    <button
+                      type="button"
+                      className="runtime-reject-button"
+                      disabled
+                    >
+                      Deny Request
+                    </button>
+
+                    <button
+                      type="button"
+                      className="runtime-approve-button"
+                      disabled
+                    >
+                      Allow Request
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* APPROVAL HISTORY */}
+            <section className="runtime-history-panel">
+              <div className="runtime-section-heading">
+                <div>
+                  <span className="runtime-section-kicker">
+                    REVIEW RECORDS
+                  </span>
+
+                  <h2>Approval History</h2>
+
+                  <p>
+                    View administrator decisions for requests that required
+                    human approval.
+                  </p>
+                </div>
+
+                <span className="record-count">0 decisions</span>
+              </div>
+
+              <div className="runtime-history-table-wrapper">
+                <table className="runtime-history-table">
+                  <thead>
+                    <tr>
+                      <th>Timestamp</th>
+                      <th>Request ID</th>
+                      <th>Approved By</th>
+                      <th>Decision</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    <tr>
+                      <td colSpan="4" className="empty-state">
+                        No approval decisions recorded yet.
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </>
         ) : (
           <>
+            {/* AUDIT DASHBOARD */}
             <section className="page-heading">
               <div className="heading-title">
                 <p className="eyebrow">
                   <ShieldIcon className="eyebrow-shield" />
                   SECURITY MONITORING
                 </p>
+
                 <h1>Audit Dashboard</h1>
+
                 <p className="subtitle">
                   Review agent activity, authorization decisions, and execution
                   results.
@@ -1116,18 +1294,21 @@ function getAgentRoles
                 detail="Audit events"
                 color="blue"
               />
+
               <Metric
                 label="Allowed"
                 value={allowed}
                 detail="Authorized actions"
                 color="green"
               />
+
               <Metric
                 label="Denied"
                 value={denied}
                 detail="Blocked actions"
                 color="pink"
               />
+
               <Metric
                 label="Needs Approval"
                 value={approval}
@@ -1191,48 +1372,41 @@ function getAgentRoles
                   <tbody>
                     {paginatedRecords.map((record) => (
                       <tr key={record.id ?? record.request_id}>
-                        <td className="request-id">{record.request_id}</td>
+                        <td className="request-id">
+                          {record.request_id}
+                        </td>
+
                         <td>{record.agent_id}</td>
+
                         <td>
                           <strong>{record.action}</strong>
                           <span className="secondary-cell">
                             {record.resource}
                           </span>
                         </td>
+
                         <td>
                           <span className={`risk ${record.risk.toLowerCase()}`}>
                             {record.risk}
                           </span>
                         </td>
+
                         <td>
                           <span
-                            className={`decision ${
-                              record.result === "waiting for human approval"
-                                ? "require_approval"
-                                : record.result === "blocked: human denied approval" ||
-                                  record.decision === "DENY"
-                                ? "deny"
-                                : record.decision === "ALLOW" ||
-                                  (record.decision === "REQUIRE_APPROVAL" &&
-                                    record.result?.startsWith("[mock"))
-                                ? "allow"
-                                : record.decision.toLowerCase()
-                            }`}
+                            className={`decision ${record.decision.toLowerCase()}`}
                           >
-                            {record.result === "waiting for human approval"
-                              ? "REQUIRES APPROVAL"
-                              : record.result === "blocked: human denied approval" ||
-                                record.decision === "DENY"
-                              ? "DENIED"
-                              : record.decision === "ALLOW"
+                            {record.decision === "ALLOW"
                               ? "ALLOWED"
-                              : record.decision === "REQUIRE_APPROVAL" &&
-                                record.result?.startsWith("[mock")
-                              ? "COMPLETED"
-                              : record.decision}
+                              : record.decision === "DENY"
+                                ? "DENIED"
+                                : record.decision === "REQUIRE_APPROVAL"
+                                  ? "REQUIRES APPROVAL"
+                                  : record.decision}
                           </span>
                         </td>
+
                         <td>{record.result}</td>
+
                         <td>
                           <button
                             className="details-button"
