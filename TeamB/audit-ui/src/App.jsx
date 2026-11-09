@@ -1679,7 +1679,15 @@ function App() {
 
                         <td>
                           <span
-                            className={`decision ${record.decision.toLowerCase()}`}
+                            className={`decision ${
+                              record.decision == "DENIED" || record.decision == "DENY"
+                               ? "deny"
+                               : record.decision == "ALLOWED" || record.decision == "ALLOW"
+                                ? "allow"
+                                : record.decision == "REQUIRE_APPROVAL"
+                                 ? "require_approval"
+                                 : record.decision.toLowerCase()
+                            }`}
                           >
                             {record.decision === "ALLOW"
                               ? "ALLOWED"
@@ -1804,7 +1812,6 @@ function App() {
                   {[
                     ["Request ID", "request_id"],
                     ["Agent ID", "agent_id"],
-                    ["Delegator", "delegator"],
                     ["Action", "action"],
                     ["Resource", "resource"],
                     ["Risk Level", "risk"],

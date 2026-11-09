@@ -88,7 +88,8 @@ class Agent:
             self.agent_id,
             call.tool,
             call.action,
-            call.params
+            call.params,
+	    request_id=request_id
         )
 
         resp = self.authz.authorize(req)

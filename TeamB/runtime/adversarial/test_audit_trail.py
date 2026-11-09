@@ -176,8 +176,6 @@ def test_au_08_the_trail_names_the_delegating_human(lab):
     lab.check_invariants()
 
 
-@known_gap("MEDIUM", "TeamAApprovalHandler logs the human's refusal without a request_id ('N/A'), so the "
-                     "refusal row cannot be joined to the request it answers.")
 def test_au_09_human_refusal_rows_carry_the_request_id(lab):
     s = lab.new_agent(perms=[DELETE], human=False)
     out = s.attempt(req(*DELETE))

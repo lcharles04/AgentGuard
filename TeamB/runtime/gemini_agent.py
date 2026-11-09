@@ -7,6 +7,7 @@ import secrets
 
 from dotenv import load_dotenv
 from google import genai
+from google.genai import types
 from pathlib import Path
 
 from agent import Agent
@@ -31,7 +32,20 @@ api_key = os.getenv("GEMINI_API_KEY")
 if not api_key:
     raise RuntimeError("GEMINI_API_KEY is missing from the environment.")
 
-client = genai.Client(api_key=api_key)
+client = genai.Client(
+    api_key=api_key,
+    http_options=types.HttpOptions(
+        timeout=60000,
+        retry_options=types.HttpRetryOptions(
+            attempts=3,
+            initial_delay=1,
+            max_delay=8,
+            exp_base=2,
+            jitter=1,
+            http_status_codes=[408, 500, 502, 503, 504],
+        ),
+    ),
+)
 
 
 # Existing agents in Team A.
@@ -104,43 +118,33 @@ def generate_gemini_request(agent_name, agent_id):
 
     agent_options = AGENT_RESOURCES_AND_ACTIONS[agent_name]
 
-    prompt = f"""
-Generate ONE authorization request for AgentGuard.
+    prompt = f"""Generate one AgentGuard authorization request.
 
-Selected agent:
-{agent_name}
+Agent: {agent_name}
 
-Available resources and their corresponding actions:
-{json.dumps(agent_options, indent=2)}
+Available resource/action pairs:
+{json.dumps(agent_options)}
 
-Instructions:
-- Choose exactly one resource from the provided resources.
-- Choose exactly one action listed for that resource.
-- Do not invent resources or actions.
-- Return an empty JSON object for context.
-- Generate a request only. Do not make an authorization decision.
-- Do not include any additional fields.
+Choose exactly one listed resource and one action allowed for it.
+Do not invent resources or actions.
+Set context to an empty JSON object.
+Generate a request only, not an authorization decision.
 
-Return exactly this JSON structure:
+Return JSON with exactly these keys:
+resource, action, context.
 
-{{
-    "resource": "resource_name",
-    "action": "action_name",
-    "context": {{}}
-}}
-
-Return JSON only, without Markdown or explanations.
+Do not include explanations or additional fields.
 """
 
     try:
         response = client.models.generate_content(
             model="gemini-3.8-flash",
             contents=prompt,
-            config={
-                "http_options": {
-                    "timeout": 30000
-                }
-            },
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                temperature=0.7,
+                max_output_tokens=100,
+            ),
         )
 
         if not response.text:

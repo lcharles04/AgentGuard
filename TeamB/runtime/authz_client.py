@@ -15,6 +15,7 @@ class AuthzRequest:
     tool: str
     action: str
     params: dict = field(default_factory=dict)
+    request_id: Optional[str] = None
 
 
 @dataclass(frozen=True)

@@ -1,5 +1,6 @@
 """The runtime writes to the official audit trail (audit_records) even with the mock authz."""
 import sqlite3
+import json
 
 import team_audit_adapter  # noqa: F401  (puts TeamB/audit and TeamB/database on sys.path)
 import audit_log
@@ -18,7 +19,13 @@ def run(tmp_path, monkeypatch, task):
     monkeypatch.setattr(teamb_db, "DB_FILE", tmp_path / "teamb.db")
     monkeypatch.setattr(audit_log, "LOG_FILE", tmp_path / "audit.log")
     authz = MockAuthzClient({("mock_files", "read"): ALLOW, ("mock_email", "send"): REQUIRE_APPROVAL})
-    Agent("agent-001", RuleBasedPlanner(), authz, build_mock_registry(), TeamAuditAdapter()).run(task)
+    Agent("agent-001", RuleBasedPlanner(), authz, build_mock_registry(), TeamAuditAdapter()).run(
+    json.dumps({
+        "resource": "mock_files",
+        "action": "read",
+        "params": {"path": "/docs/a.txt"},
+    }) if task == "read /docs/a.txt" else task
+)
     conn = sqlite3.connect(tmp_path / "teamb.db")
     conn.row_factory = sqlite3.Row
     rows = [dict(r) for r in conn.execute("SELECT * FROM audit_records ORDER BY id")]

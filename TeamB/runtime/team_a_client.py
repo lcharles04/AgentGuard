@@ -367,6 +367,7 @@ class TeamAApprovalHandler:
 
             self.audit.append(
                 agent_id=req.agent_id,
+		request_id=req.request_id,
                 event="approval_decision",
                 tool=req.tool,
                 action=req.action,

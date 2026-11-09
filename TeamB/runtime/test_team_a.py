@@ -123,16 +123,22 @@ def make(base_url, perms=(), human=lambda req, aid: False):
 def test_low_risk_allowed_runs_and_full_record_is_written(base_url, records):
     agent, _ = make(base_url, [("mock_files", "read")])
     assert agent.run('{"resource":"mock_files","action":"read","params":{"path":"/docs/a.txt"}}').status == "completed"
-    authz, done = records()
-    assert authz["decision"] == "ALLOW" and authz["risk"] == "LOW"
-    assert authz["result"] == "authorized, not yet executed"
+
+    rows = records()
+    assert len(rows) == 1
+
+    done = rows[0]
     assert done["agent_id"] == agent.agent_id
-    assert done["action"] == "mock_files:read" and done["resource"] == "/docs/a.txt"
-    assert done["decision"] == "ALLOW" and done["risk"] == "LOW"
+    assert done["action"] == "mock_files:read"
+    assert done["resource"] == "/docs/a.txt"
+    assert done["decision"] == "ALLOW"
+    assert done["risk"] == "LOW"
     assert done["approval"] == "not required"
     assert done["result"] == "[mock contents of /docs/a.txt]"
+    assert done["request_id"] != "N/A"
+    assert done["authorization_timestamp"] != "N/A"
+    assert done["execution_timestamp"] != "N/A"
     assert done["authorization_timestamp"] <= done["execution_timestamp"]
-
 
 def test_no_permission_is_denied_and_never_runs(base_url, records):
     agent, _ = make(base_url)

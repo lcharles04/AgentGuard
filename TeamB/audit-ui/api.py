@@ -319,7 +319,48 @@ def update_audit_record(
 
     finally:
         connection.close()
+def record_human_approval_decision(approval_id, decision):
+    connection = sqlite3.connect(DB_FILE)
+    connection.row_factory = sqlite3.Row
 
+    try:
+        row = connection.execute(
+            """
+            SELECT request_id, agent_id, resource, action, risk, reason
+            FROM runtime_requests
+            WHERE approval_id = ?
+            """,
+            (approval_id,),
+        ).fetchone()
+
+        if not row:
+            return
+
+        approved = decision == "ALLOW"
+
+        audit_log.log_action(
+            row["agent_id"],
+            request_id=row["request_id"],
+            action=f'{row["resource"]}:{row["action"]}',
+            resource=row["resource"],
+            risk=row["risk"] or "UNKNOWN",
+            decision=decision,
+            reason=(
+                "Human approval granted."
+                if approved
+                else "Human approval denied."
+            ),
+            approval=f"human {decision.lower()} ({approval_id})",
+            result=(
+                "approved by human"
+                if approved
+                else "blocked: human denied approval"
+            ),
+            authorization_timestamp=datetime.now().isoformat(),
+        )
+
+    finally:
+        connection.close()
 
 # =========================================================
 # AUDIT LOGGING
@@ -699,6 +740,7 @@ def runtime_approve(
             "approved by human; not yet executed",
             "Human approval granted.",
         )
+        record_human_approval_decision(approval_id, "ALLOW")
 
         return {
             "status": "approved",
@@ -757,6 +799,7 @@ def runtime_deny(
             "blocked: human denied approval",
             "Human approval denied.",
         )
+        record_human_approval_decision(approval_id, "DENIED")
 
         return {
             "status": "denied",
