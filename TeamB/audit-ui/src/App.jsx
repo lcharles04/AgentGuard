@@ -1279,11 +1279,6 @@ function App() {
 
                   <h2>Generate Authorization Request</h2>
 
-                  <p>
-                    Select an AI agent. Gemini will generate a request using
-                    that agent's available resources and actions.
-                  </p>
-
                   <button
                     type="button"
                     className="runtime-generate-button"

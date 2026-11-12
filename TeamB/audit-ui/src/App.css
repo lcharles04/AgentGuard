@@ -4059,3 +4059,1114 @@ td,
 .runtime-generator-info h2 {
   color: #FFFFFF;
 }
+
+/* =========================================================
+   AGENTGUARD — FINAL DARK NAVY THEME
+   Applies to Runtime, Audit Dashboard, and Role Management
+   Colors only — preserve existing layout and functionality
+   ========================================================= */
+
+:root {
+  --page-bg: #0B1628;
+  --panel-bg: #172D49;
+  --panel-hover: #203B5B;
+
+  --border: #304966;
+  --border-strong: #527397;
+
+  --text: #FFFFFF;
+  --text-secondary: #D1DCED;
+  --text-muted: #A0AEC0;
+
+  /* Preserve neon accents */
+  --neon-blue: #65B7FF;
+  --neon-green: #45F0A1;
+  --neon-red: #FF657D;
+  --neon-yellow: #FFD45C;
+  --neon-purple: #BE91FF;
+  --neon-cyan: #54DDF0;
+}
+
+/* ---------- Main background ---------- */
+
+html,
+body,
+#root,
+.app-shell,
+.main-content,
+.login-page {
+  background: #0B1628;
+  color: #FFFFFF;
+}
+
+/* ---------- Sidebar ---------- */
+
+.sidebar {
+  background: #101E33;
+  border-right: 1px solid #263D5A;
+  color: #FFFFFF;
+}
+
+.brand-icon {
+  background: #172D49;
+  border-color: #405F80;
+}
+
+.sidebar .nav-item {
+  color: #DCE8F7;
+}
+
+.sidebar .nav-item:hover {
+  background: #1B3452;
+}
+
+.sidebar .nav-item.active {
+  background: #203B5B;
+  border-color: #65B7FF;
+  box-shadow: inset 3px 0 0 #65B7FF;
+}
+
+.nav-label,
+.sidebar-bottom,
+.sidebar-bottom p {
+  color: #B8CBE1;
+}
+
+/* ---------- Top navigation ---------- */
+
+.topbar {
+  background: #14243B;
+  border-color: #304966;
+}
+
+.logout-button {
+  background: #1B3452;
+  border-color: #527397;
+}
+
+.logout-button:hover {
+  background: #29486D;
+}
+
+/* ---------- Main panels ---------- */
+
+.metric-card,
+.audit-panel,
+.role-management-panel,
+.role-history-panel,
+.agent-list-panel,
+.details-modal,
+.role-confirm-modal,
+.login-card,
+.runtime-generator-panel,
+.runtime-result-panel,
+.runtime-history-panel {
+  background: #172D49;
+  border-color: #304966;
+  color: #FFFFFF;
+}
+
+/* ---------- Secondary cards and sections ---------- */
+
+.agent-list-item,
+.role-agent-summary,
+.role-option,
+.runtime-overview-card,
+.runtime-approval-box,
+.runtime-detail-grid > div {
+  background-color: #1B3452;
+  border-color: #385575;
+  color: #FFFFFF;
+}
+
+.agent-list-item:hover,
+.role-option:hover {
+  background-color: #203B5B;
+}
+
+.agent-list-item.active {
+  background: #203B5B;
+  border-color: #65B7FF;
+}
+
+/* ---------- Tables ---------- */
+
+thead,
+table th,
+.role-history-table th {
+  background: #203B5B;
+  color: #DCE8F7;
+}
+
+table td,
+.role-history-table td {
+  color: #E5EFFB;
+  border-color: #304966;
+}
+
+tbody tr:hover,
+.role-history-table tbody tr:hover {
+  background: #203B5B;
+}
+
+/* ---------- Inputs and dropdowns ---------- */
+
+input,
+select,
+textarea,
+.filters input,
+.filters select,
+.role-agent-selector select,
+.login-form input,
+.runtime-context-area textarea {
+  background: #101E33;
+  color: #FFFFFF;
+  border-color: #405F80;
+}
+
+input::placeholder,
+textarea::placeholder,
+.filters input::placeholder {
+  color: #94A9C2;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: #65B7FF;
+}
+
+/* ---------- Secondary buttons ---------- */
+
+.record-count,
+.details-button,
+.close-button,
+.pagination-button {
+  background: #203B5B;
+  border-color: #527397;
+  color: #FFFFFF;
+}
+
+.details-button:hover,
+.close-button:hover,
+.pagination-button:hover {
+  background: #29486D;
+  border-color: #65B7FF;
+}
+
+/* ---------- Information and empty-state sections ---------- */
+
+.role-security-note,
+.role-info-message,
+.role-history-empty-icon,
+.demo-note,
+.role-empty-state {
+  background: #1B3452;
+  border-color: #385575;
+}
+
+.role-security-note p,
+.role-info-message,
+.role-empty-state p {
+  color: #D1DCED;
+}
+
+/* ---------- Runtime headings and text ---------- */
+
+.runtime-section-heading h2,
+.runtime-section-heading h3,
+.runtime-overview-card strong,
+.runtime-agent-banner,
+.runtime-history-panel {
+  color: #FFFFFF;
+}
+
+.runtime-section-heading p,
+.runtime-overview-label,
+.runtime-generator-footer > span {
+  color: #B8CBE1;
+}
+
+/* ---------- Login ---------- */
+
+.login-card {
+  background: #172D49;
+  border-color: #405F80;
+}
+
+/* ---------- Keep neon status colors ---------- */
+
+.risk.low,
+.decision.allow {
+  color: #8CFFC5;
+  background: rgba(20, 105, 70, 0.38);
+  border-color: #45F0A1;
+}
+
+.risk.medium,
+.decision.require_approval {
+  color: #FFE69A;
+  background: rgba(130, 94, 20, 0.38);
+  border-color: #FFD45C;
+}
+
+.risk.high,
+.decision.deny {
+  color: #FFADB9;
+  background: rgba(135, 35, 55, 0.38);
+  border-color: #FF657D;
+}
+
+/* =================================================
+   AGENTGUARD — MAIN PANEL BACKGROUND ADJUSTMENTS
+   Preserve all existing neon and glass effects
+   ================================================= */
+
+/* Main panels across all three tabs */
+.audit-panel,
+.role-management-panel,
+.role-history-panel,
+.runtime-generator-panel,
+.runtime-history-panel {
+    background: #101E33 !important;
+}
+
+/* Runtime — darker empty approval message panel */
+.runtime-empty-state {
+    background: #0B1628 !important;
+}
+
+/* 3. Neon green Success status in Role Activity History */
+.role-history-status {
+    color: #8CFFC5 !important;
+    background: rgba(20, 105, 70, 0.30) !important;
+    border: 1px solid #45F0A1 !important;
+    box-shadow:
+        0 0 6px rgba(69, 240, 161, 0.35),
+        inset 0 0 8px rgba(69, 240, 161, 0.08);
+}
+
+
+
+/* Slightly lighter navy for table headers and footers */
+table thead th {
+    background: #1A2D46 !important;
+}
+
+/* Table pagination and footer areas */
+.role-history-panel > div:last-child,
+.audit-panel > div:last-child {
+    background: #1A2D46 !important;
+}
+
+/* Runtime empty approval message */
+.runtime-empty-state {
+    background: #1A2D46 !important;
+}
+/* Dark navy empty approval panel */
+.runtime-empty-state {
+    background: #0D1B2E !important;
+    background-image: none !important;
+}
+
+/* Match Pending Approvals empty box to Audit table headers */
+.runtime-approval-card.runtime-empty-approval {
+    background: #1A2D46 !important;
+    background-image: none !important;
+}
+
+/* ---------- Professional Role Assignment Colors ---------- */
+
+/* READ-ONLY — Muted blue-gray */
+.role-option:nth-child(1) {
+  background: #1B344B;
+  border: 1px solid #45627A;
+  box-shadow: none;
+}
+
+.role-option:nth-child(1) .role-option-content > strong {
+  color: #DCE8F1;
+}
+
+.role-option:nth-child(1) .permission-tag {
+  color: #C5D7E5;
+  background: #243F55;
+  border-color: #45627A;
+}
+
+.role-option:nth-child(1):hover,
+.role-option:nth-child(1).selected {
+  background: #24445D;
+  border-color: #66849C;
+  box-shadow: none;
+}
+
+.role-option:nth-child(1) > input[type="checkbox"] {
+  accent-color: #7899B2;
+}
+
+.role-option:nth-child(1).selected .role-checkbox-indicator {
+  color: #C5D7E5;
+}
+
+
+/* MODIFY — Muted slate-indigo */
+.role-option:nth-child(2) {
+  background: #30364F;
+  border: 1px solid #59627F;
+  box-shadow: none;
+}
+
+.role-option:nth-child(2) .role-option-content > strong {
+  color: #E1E2EE;
+}
+
+.role-option:nth-child(2) .permission-tag {
+  color: #D0D3E3;
+  background: #3A405B;
+  border-color: #59627F;
+}
+
+.role-option:nth-child(2):hover,
+.role-option:nth-child(2).selected {
+  background: #3B4260;
+  border-color: #747D9B;
+  box-shadow: none;
+}
+
+.role-option:nth-child(2) > input[type="checkbox"] {
+  accent-color: #929BBE;
+}
+
+.role-option:nth-child(2).selected .role-checkbox-indicator {
+  color: #D0D3E3;
+}
+
+
+/* ADMIN — Muted burgundy */
+.role-option:nth-child(3) {
+  background: #45313B;
+  border: 1px solid #76515F;
+  box-shadow: none;
+}
+
+.role-option:nth-child(3) .role-option-content > strong {
+  color: #F0DFE4;
+}
+
+.role-option:nth-child(3) .permission-tag {
+  color: #E4C9D0;
+  background: #553B47;
+  border-color: #76515F;
+}
+
+.role-option:nth-child(3):hover,
+.role-option:nth-child(3).selected {
+  background: #533B47;
+  border-color: #926879;
+  box-shadow: none;
+}
+
+.role-option:nth-child(3) > input[type="checkbox"] {
+  accent-color: #B17D8E;
+}
+
+.role-option:nth-child(3).selected .role-checkbox-indicator {
+  color: #E4C9D0;
+}
+
+/* Pending confirmation — Neon yellow */
+.role-history-status.pending-confirmation {
+  color: #FFF176;
+  background: #4A421D;
+  border: 1px solid #D6BD45;
+  box-shadow: 0 0 7px rgba(255, 241, 118, 0.25);
+}
+
+/* ---------- Role Cards: Darker Background + Stronger Borders ---------- */
+
+.role-option {
+  background: #142B43 !important;
+  border-width: 2px !important;
+  box-shadow: none !important;
+}
+
+/* READ-ONLY — Green */
+.role-option:nth-child(1) {
+  border-color: #4F9B70 !important;
+}
+
+.role-option:nth-child(1) .role-option-content > strong {
+  color: #A8DDBB;
+}
+
+.role-option:nth-child(1) .permission-tag {
+  color: #B9E5C8;
+  background: #1B354D;
+  border-color: #4F9B70;
+}
+
+.role-option:nth-child(1):hover,
+.role-option:nth-child(1).selected {
+  background: #142B43 !important;
+  border-color: #65B483 !important;
+}
+
+
+/* MODIFY — Purple */
+.role-option:nth-child(2) {
+  border-color: #8A70B8 !important;
+}
+
+.role-option:nth-child(2) .role-option-content > strong {
+  color: #C8B6EA;
+}
+
+.role-option:nth-child(2) .permission-tag {
+  color: #D1C2ED;
+  background: #1B354D;
+  border-color: #8A70B8;
+}
+
+.role-option:nth-child(2):hover,
+.role-option:nth-child(2).selected {
+  background: #142B43 !important;
+  border-color: #A18ACD !important;
+}
+
+
+/* ADMIN — Red */
+.role-option:nth-child(3) {
+  border-color: #B85F69 !important;
+}
+
+.role-option:nth-child(3) .role-option-content > strong {
+  color: #E7A5AA;
+}
+
+.role-option:nth-child(3) .permission-tag {
+  color: #EDB9BD;
+  background: #1B354D;
+  border-color: #B85F69;
+}
+
+.role-option:nth-child(3):hover,
+.role-option:nth-child(3).selected {
+  background: #142B43 !important;
+  border-color: #D07881 !important;
+}
+.role-option {
+  background: #142B43 !important;
+  border-width: 3px !important;
+  box-shadow: none !important;
+}
+/* Force thicker borders on the three role cards */
+
+.role-options > label.role-option:nth-child(1) {
+  border: 4px solid #4F9B70 !important;
+}
+
+.role-options > label.role-option:nth-child(2) {
+  border: 4px solid #8A70B8 !important;
+}
+
+.role-options > label.role-option:nth-child(3) {
+  border: 4px solid #B85F69 !important;
+}
+/* Darker role card borders */
+
+.role-options > label.role-option:nth-child(1) {
+  border: 4px solid #347A50 !important; /* Dark green */
+}
+
+.role-options > label.role-option:nth-child(2) {
+  border: 4px solid #70549B !important; /* Dark purple */
+}
+
+.role-options > label.role-option:nth-child(3) {
+  border: 4px solid #963F4D !important; /* Dark red */
+}
+/* =========================================================
+   INCREASE SMALL TEXT THROUGHOUT AGENTGUARD
+   Larger headings and existing 16px+ text remain unchanged
+   ========================================================= */
+
+/* Role Management */
+.agent-list-heading > span {
+  font-size: 16px !important;
+}
+
+.agent-list-item code {
+  font-size: 15px !important;
+}
+
+.agent-list-category {
+  font-size: 16px !important;
+}
+
+.role-history-table th {
+  font-size: 15px !important;
+}
+
+.role-history-status {
+  font-size: 15px !important;
+}
+
+.role-history-badge {
+  font-size: 16px !important;
+}
+
+/* Runtime labels and descriptions */
+.runtime-demo-label {
+  font-size: 15px !important;
+}
+
+.runtime-overview-label {
+  font-size: 16px !important;
+}
+
+.runtime-section-kicker {
+  font-size: 14px !important;
+}
+
+.runtime-section-heading p {
+  font-size: 17px !important;
+}
+
+.runtime-context-area label {
+  font-size: 15px !important;
+}
+
+.runtime-context-area textarea {
+  font-size: 17px !important;
+}
+
+.runtime-generator-footer > span {
+  font-size: 16px !important;
+}
+
+/* Runtime request details */
+.runtime-request-id {
+  font-size: 16px !important;
+}
+
+.runtime-agent-banner code {
+  font-size: 15px !important;
+}
+
+.runtime-auto-badge {
+  font-size: 14px !important;
+}
+
+.runtime-decision-badge {
+  font-size: 15px !important;
+}
+
+.runtime-reason {
+  font-size: 17px !important;
+}
+
+/* Runtime approval section */
+.runtime-approval-box p {
+  font-size: 16px !important;
+}
+
+.runtime-approve-button,
+.runtime-reject-button {
+  font-size: 16px !important;
+}
+
+.runtime-execution-status {
+  font-size: 16px !important;
+}
+
+.runtime-execution > p {
+  font-size: 17px !important;
+}
+
+.runtime-demo-disclaimer {
+  font-size: 15px !important;
+}
+
+/* Runtime empty states */
+.runtime-empty-note {
+  font-size: 16px !important;
+}
+
+.runtime-empty-state p {
+  font-size: 17px !important;
+}
+
+.runtime-history-empty {
+  font-size: 17px !important;
+}
+
+/* Runtime approval history table */
+.runtime-history-table th {
+  font-size: 15px !important;
+}
+
+.runtime-history-table td {
+  font-size: 16px !important;
+}
+
+.runtime-table-decision {
+  font-size: 14px !important;
+}
+
+.runtime-field-label {
+  font-size: 14px !important;
+}
+
+.runtime-history-panel .record-count {
+  font-size: 15px !important;
+}
+/* =====================================
+   INCREASE TABLE TEXT AND ROW HEIGHT
+   ===================================== */
+
+/* AUDIT RECORDS */
+.audit-panel table th {
+  font-size: 16px !important;
+  padding: 16px 15px !important;
+}
+
+.audit-panel table td {
+  font-size: 19px !important;
+  padding: 19px 15px !important;
+  line-height: 1.5 !important;
+}
+
+.audit-panel table .request-id,
+.audit-panel table .secondary-cell {
+  font-size: 17px !important;
+}
+
+.audit-panel table .risk,
+.audit-panel table .decision {
+  font-size: 15px !important;
+  padding: 6px 9px !important;
+}
+
+/* APPROVAL HISTORY */
+.runtime-history-table th {
+  font-size: 16px !important;
+  padding: 16px 13px !important;
+}
+
+.runtime-history-table td {
+  font-size: 19px !important;
+  padding: 19px 13px !important;
+  line-height: 1.5 !important;
+}
+
+.runtime-history-table .decision {
+  font-size: 15px !important;
+}
+
+/* ROLE ACTIVITY HISTORY */
+.role-history-table th {
+  font-size: 16px !important;
+  padding: 16px !important;
+}
+
+.role-history-table td {
+  font-size: 19px !important;
+  padding: 19px 16px !important;
+  line-height: 1.5 !important;
+}
+
+.role-history-table .secondary-cell {
+  font-size: 17px !important;
+}
+
+.role-history-table .role-history-badge,
+.role-history-table .role-history-status {
+  font-size: 16px !important;
+  padding: 6px 10px !important;
+}
+/* =====================================
+   AGENT ACCESS CONTROL - LARGER TEXT
+   ===================================== */
+
+/* Agent list on the left */
+.agent-list-heading h3 {
+  font-size: 20px !important;
+}
+
+.agent-list-heading > span {
+  font-size: 17px !important;
+}
+
+.agent-list-item {
+  padding: 18px !important;
+}
+
+.agent-list-name {
+  font-size: 19px !important;
+}
+
+.agent-list-item code {
+  font-size: 16px !important;
+}
+
+.agent-list-category {
+  font-size: 17px !important;
+}
+
+/* Selected agent information */
+.role-agent-identity h3 {
+  font-size: 25px !important;
+}
+
+.role-agent-identity code {
+  font-size: 18px !important;
+}
+
+.role-agent-identity p {
+  font-size: 18px !important;
+  line-height: 1.6 !important;
+}
+
+.role-field-label {
+  font-size: 15px !important;
+}
+
+.role-agent-meta strong {
+  font-size: 20px !important;
+}
+
+.role-assignment-count {
+  font-size: 17px !important;
+}
+
+/* Role assignments heading */
+.role-section-title h3 {
+  font-size: 22px !important;
+}
+
+.role-section-title p {
+  font-size: 17px !important;
+  line-height: 1.6 !important;
+}
+
+/* Role assignment cards */
+.role-option {
+  padding: 20px !important;
+}
+
+.role-option-content > strong {
+  font-size: 20px !important;
+}
+
+.role-option-content > span:not(.permission-tags) {
+  font-size: 18px !important;
+  line-height: 1.6 !important;
+}
+
+.permission-tag {
+  font-size: 16px !important;
+  padding: 7px 10px !important;
+}
+
+.role-checkbox-indicator {
+  font-size: 16px !important;
+}
+
+/* Confirm changes and messages */
+.role-save-note,
+.role-info-message {
+  font-size: 17px !important;
+  line-height: 1.6 !important;
+}
+
+.role-actions button {
+  font-size: 17px !important;
+}
+/* =====================================
+   LEFT SIDEBAR - LARGER TEXT
+   ===================================== */
+
+/* Sidebar title */
+.brand-text h2 {
+  font-size: 23px !important;
+}
+
+.brand-text span {
+  font-size: 15px !important;
+}
+
+/* Navigation section label */
+.nav-label {
+  font-size: 14px !important;
+}
+
+/* Navigation items */
+.sidebar .nav-item,
+.sidebar .nav-item:visited {
+  font-size: 17px !important;
+  min-height: 54px !important;
+  padding: 14px !important;
+  gap: 13px !important;
+}
+
+/* Navigation icons */
+.nav-icon {
+  font-size: 20px !important;
+  width: 23px !important;
+}
+
+/* Bottom status section */
+.sidebar-bottom {
+  font-size: 15px !important;
+}
+
+.sidebar-bottom p {
+  font-size: 15px !important;
+  line-height: 1.6 !important;
+}
+/* =====================================
+   GENERATE AUTHORIZATION REQUEST
+   ===================================== */
+
+.runtime-generator-panel .runtime-section-heading h2 {
+  font-size: 24px !important;
+}
+
+.runtime-generator-panel .runtime-section-heading p {
+  font-size: 15px !important;
+  line-height: 1.6 !important;
+}
+
+.runtime-generator-panel .runtime-section-kicker {
+  font-size: 13px !important;
+}
+
+.runtime-generator-panel .runtime-agent-selection label {
+  font-size: 16px !important;
+}
+
+.runtime-generator-panel .runtime-agent-selection select {
+  font-size: 16px !important;
+  min-height: 44px !important;
+}
+
+.runtime-generator-panel .runtime-agent-selection p {
+  font-size: 15px !important;
+  line-height: 1.6 !important;
+}
+
+.runtime-generator-panel .runtime-generate-button {
+  font-size: 15px !important;
+  min-height: 48px !important;
+}
+
+/* =====================================
+   PENDING HUMAN APPROVALS
+   ===================================== */
+
+.runtime-history-panel:has(.runtime-approval-list) .runtime-section-heading h2 {
+  font-size: 26px !important;
+}
+
+.runtime-history-panel:has(.runtime-approval-list) .runtime-section-heading p {
+  font-size: 17px !important;
+  line-height: 1.6 !important;
+}
+
+.runtime-history-panel:has(.runtime-approval-list) .runtime-section-kicker {
+  font-size: 15px !important;
+}
+
+.runtime-history-panel:has(.runtime-approval-list) .record-count {
+  font-size: 15px !important;
+}
+
+.runtime-approval-details h3 {
+  font-size: 21px !important;
+}
+
+.runtime-approval-details p {
+  font-size: 17px !important;
+  line-height: 1.6 !important;
+}
+
+.runtime-approval-actions button {
+  font-size: 16px !important;
+  padding: 12px 17px !important;
+}
+
+.runtime-empty-approval-content h3 {
+  font-size: 21px !important;
+}
+
+.runtime-empty-approval-content p {
+  font-size: 17px !important;
+  line-height: 1.6 !important;
+}
+/* =====================================
+   SELECT AGENT - MUCH LARGER
+   ===================================== */
+
+.runtime-generator-layout {
+  grid-template-columns: 1fr 500px !important;
+  gap: 40px !important;
+}
+
+.runtime-agent-selection {
+  width: 100% !important;
+  max-width: 500px !important;
+  min-height: 190px !important;
+  padding: 32px !important;
+  border-radius: 14px !important;
+}
+
+.runtime-agent-selection label {
+  font-size: 21px !important;
+  margin-bottom: 16px !important;
+}
+
+.runtime-agent-selection select {
+  font-size: 20px !important;
+  min-height: 60px !important;
+  padding: 14px 16px !important;
+}
+
+.runtime-agent-selection p {
+  font-size: 18px !important;
+  line-height: 1.6 !important;
+  margin-top: 16px !important;
+}
+/* SELECT AGENT - WIDER TO THE LEFT */
+
+.runtime-generator-layout {
+  grid-template-columns: minmax(0, 1fr) 650px !important;
+  gap: 40px !important;
+}
+
+.runtime-agent-selection {
+  width: 100% !important;
+  max-width: 650px !important;
+  justify-self: end !important;
+  min-height: 190px !important;
+  padding: 32px !important;
+  border-radius: 14px !important;
+}
+/* SELECT AGENT - LARGER TEXT */
+
+.runtime-agent-selection label {
+  font-size: 24px !important;
+  font-weight: 700 !important;
+}
+
+.runtime-agent-selection select {
+  font-size: 23px !important;
+  min-height: 65px !important;
+  padding: 14px 16px !important;
+}
+
+.runtime-agent-selection select option {
+  font-size: 22px !important;
+}
+
+.runtime-agent-selection p {
+  font-size: 20px !important;
+  line-height: 1.6 !important;
+}
+/* SELECT AGENT - INCREASE ALL TEXT SIZES */
+
+.runtime-agent-selection label {
+  font-size: 30px !important;
+  font-weight: 700 !important;
+  margin-bottom: 20px !important;
+}
+
+.runtime-agent-selection select {
+  font-size: 26px !important;
+  min-height: 72px !important;
+  padding: 16px 18px !important;
+}
+
+.runtime-agent-selection select option {
+  font-size: 24px !important;
+}
+
+.runtime-agent-selection p {
+  font-size: 25px !important;
+  line-height: 1.7 !important;
+  margin-top: 20px !important;
+}
+/* Match Select Agent panel to Pending Approvals panel */
+.runtime-agent-selection {
+  background: #1A2D46 !important;
+  background-image: none !important;
+}
+/* AGENT IDENTITY - BACKGROUND COLOR */
+.role-agent-summary {
+  background: #1A2D46 !important;
+  background-image: none !important;
+}
+/* AUDIT RECORDS - LARGER TEXT */
+
+/* Title */
+.audit-panel .panel-heading h2 {
+  font-size: 29px !important;
+}
+
+/* Description */
+.audit-panel .panel-heading p {
+  font-size: 19px !important;
+}
+
+/* Record count */
+.audit-panel .record-count {
+  font-size: 17px !important;
+}
+
+/* Search box and decision dropdown */
+.audit-panel .filters input,
+.audit-panel .filters select {
+  font-size: 19px !important;
+  height: 58px !important;
+  padding: 0 16px !important;
+}
+
+/* Dropdown options */
+.audit-panel .filters select option {
+  font-size: 18px !important;
+}
+/* =====================================
+   AUDIT DASHBOARD - LARGER TEXT
+   ===================================== */
+
+/* Dashboard title */
+.page-heading .heading-title h1 {
+  font-size: 36px !important;
+}
+
+/* Description */
+.page-heading .subtitle {
+  font-size: 20px !important;
+  line-height: 1.6 !important;
+}
+
+/* Export CSV button */
+.page-heading .export-button {
+  font-size: 18px !important;
+  padding: 15px 22px !important;
+}
+
+/* Metric card labels */
+.metrics .metric-card p {
+  font-size: 18px !important;
+}
+
+/* Metric numbers */
+.metrics .metric-card h2 {
+  font-size: 46px !important;
+}
+
+/* Metric descriptions */
+.metrics .metric-card span {
+  font-size: 16px !important;
+}
