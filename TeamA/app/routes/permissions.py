@@ -14,7 +14,8 @@ human_permissions = {
     "user-mgr-01": [
         "public_file:read",
         "company_email:send",
-        "protected_record:delete"
+        "protected_record:delete",
+	"protected_record:read"
     ],
     "user-dev-01": [
         "public_file:read"

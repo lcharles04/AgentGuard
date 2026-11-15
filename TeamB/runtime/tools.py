@@ -1,5 +1,6 @@
 """Simulated resources. No real files, email, or records are changed."""
 
+
 from pathlib import Path
 
 ALLOWED_FILES_DIR = (
@@ -76,13 +77,35 @@ def build_mock_registry():
 
     return reg
 
-def build_real_registry():
+def build_catalog_demo_registry():
     reg = ToolRegistry()
 
-    reg.register(
-        "public_file",
-        "read",
-        read_allowed_file
-    )
+    permissions = [
+        ("documents", "read"),
+        ("documents", "search"),
+        ("public_file", "read"),
+        ("reports", "create"),
+        ("research_notes", "create"),
+
+        ("company_email", "send"),
+        ("contacts", "read"),
+        ("email_drafts", "create"),
+        ("email_drafts", "read"),
+        ("email_history", "read"),
+
+        ("protected_record", "read"),
+        ("protected_record", "update"),
+        ("protected_record", "delete"),
+        ("records_archive", "create"),
+        ("records_archive", "read"),
+    ]
+
+    for resource, action in permissions:
+        reg.register(
+            resource,
+            action,
+            lambda resource=resource, action=action, **params:
+                f"[SIMULATED] {resource}:{action} executed successfully"
+        )
 
     return reg

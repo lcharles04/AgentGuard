@@ -20,7 +20,7 @@ from team_a_client import (
     setup_runtime_resources,
 )
 from team_audit_adapter import TeamAuditAdapter
-from tools import build_real_registry
+from tools import build_catalog_demo_registry
 
 
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
@@ -90,7 +90,44 @@ AGENT_RESOURCES_AND_ACTIONS = {
         "records_archive": ["create", "read", "delete", "update"],
     },
 }
+REQUEST_HISTORY_FILE = Path(__file__).resolve().parent / "gemini_request_history.json"
 
+
+def load_request_history(agent_name):
+    if not REQUEST_HISTORY_FILE.exists():
+        return []
+
+    try:
+        history = json.loads(REQUEST_HISTORY_FILE.read_text(encoding="utf-8"))
+        return history.get(agent_name, [])
+    except (json.JSONDecodeError, OSError):
+        return []
+
+
+def save_request_history(agent_name, request):
+    try:
+        history = {}
+
+        if REQUEST_HISTORY_FILE.exists():
+            history = json.loads(
+                REQUEST_HISTORY_FILE.read_text(encoding="utf-8")
+            )
+
+        agent_history = history.get(agent_name, [])
+        agent_history.append({
+            "resource": request["resource"],
+            "action": request["action"],
+        })
+
+        history[agent_name] = agent_history[-5:]
+
+        REQUEST_HISTORY_FILE.write_text(
+            json.dumps(history, indent=2),
+            encoding="utf-8",
+        )
+
+    except (json.JSONDecodeError, OSError) as error:
+        print(f"Could not save request history: {error}")
 
 def make_random_request(agent_options):
     """
@@ -110,88 +147,125 @@ def make_random_request(agent_options):
 
 
 def generate_gemini_request(agent_name, agent_id):
-    """
-    Ask Gemini to generate one authorization request.
-    If Gemini is unavailable or its response is invalid,
-    use the Python fallback.
-    """
-
     agent_options = AGENT_RESOURCES_AND_ACTIONS[agent_name]
 
-    prompt = f"""Generate one AgentGuard authorization request.
+    recent_requests = load_request_history(agent_name)
+
+    for attempt in range(4):
+
+        prompt = f"""Generate one AgentGuard authorization request.
 
 Agent: {agent_name}
 
 Available resource/action pairs:
 {json.dumps(agent_options)}
 
-Choose exactly one listed resource and one action allowed for it.
-Do not invent resources or actions.
-Set context to an empty JSON object.
-Generate a request only, not an authorization decision.
+Recently generated requests:
+{json.dumps(recent_requests)}
+
+Choose one valid resource/action combination.
+
+IMPORTANT:
+- Avoid all recently generated combinations.
+- Explore different resources and actions.
+- Vary your selections instead of repeatedly choosing the same resource.
+- Generate a different combination whenever possible.
+- Do not invent resources or actions.
+- Set context to an empty JSON object.
+- Generate a request only, not an authorization decision.
 
 Return JSON with exactly these keys:
 resource, action, context.
-
-Do not include explanations or additional fields.
 """
 
-    try:
-        response = client.models.generate_content(
-            model="gemini-3.8-flash",
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                temperature=0.7,
-                max_output_tokens=100,
-            ),
+        try:
+            response = client.models.generate_content(
+                model="gemini-3.5-flash-lite",
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    temperature=1.0,
+                    max_output_tokens=100,
+                ),
+            )
+
+            if not response.text:
+                raise ValueError("Gemini returned an empty response.")
+
+            data = json.loads(response.text.strip())
+
+            if not isinstance(data, dict):
+                raise ValueError("Invalid JSON object.")
+
+            if set(data) != {"resource", "action", "context"}:
+                raise ValueError("Unexpected response fields.")
+
+            resource = data["resource"]
+            action = data["action"]
+
+            if resource not in agent_options:
+                raise ValueError("Unknown resource.")
+
+            if action not in agent_options[resource]:
+                raise ValueError("Unsupported action.")
+
+            if not isinstance(data["context"], dict):
+                raise ValueError("Invalid context.")
+
+            previous = any(
+                item["resource"] == resource
+                and item["action"] == action
+                for item in recent_requests
+            )
+
+            if previous:
+                print(
+                    f"Gemini repeated {resource}:{action}. "
+                    "Requesting another combination..."
+                )
+                continue
+
+            save_request_history(agent_name, data)
+
+            print("\nRequest generated by Gemini:")
+            print(json.dumps(data, indent=2))
+
+            return data
+
+        except Exception as error:
+            print(f"Gemini generation attempt {attempt + 1} failed: {error}")
+
+    # If Gemini keeps repeating or fails, use a different combination.
+    alternatives = [
+        (resource, action)
+        for resource, actions in agent_options.items()
+        for action in actions
+        if not any(
+            item["resource"] == resource and item["action"] == action
+            for item in recent_requests
+        )
+    ]
+
+    if not alternatives:
+        raise RuntimeError(
+            "No new resource/action combinations are available."
         )
 
-        if not response.text:
-            raise ValueError("Gemini returned an empty response.")
+    resource, action = random.choice(alternatives)
 
-        response_text = response.text.strip()
+    data = {
+        "resource": resource,
+        "action": action,
+        "context": {},
+    }
 
-        # Remove Markdown code fences if Gemini includes them.
-        if response_text.startswith("```"):
-            response_text = response_text.split("\n", 1)[1]
-            response_text = response_text.rsplit("```", 1)[0].strip()
+    save_request_history(agent_name, data)
 
-        data = json.loads(response_text)
+    print("\nGemini could not produce a new combination.")
+    print("Using a Python diversity fallback:")
+    print(json.dumps(data, indent=2))
 
-        if not isinstance(data, dict):
-            raise ValueError("Gemini response must be a JSON object.")
-
-        if set(data) != {"resource", "action", "context"}:
-            raise ValueError("Gemini returned unexpected fields.")
-
-        resource = data["resource"]
-        action = data["action"]
-
-        if resource not in agent_options:
-            raise ValueError("Gemini returned an unknown resource.")
-
-        if action not in agent_options[resource]:
-            raise ValueError("Gemini returned an action not in the provided list.")
-
-        if not isinstance(data["context"], dict):
-            raise ValueError("Context must be a JSON object.")
-
-        print("\nRequest generated by Gemini:")
-        print(json.dumps(data, indent=2))
-
-        return data
-
-    except Exception as error:
-        print(f"\nGemini request generation failed: {error}")
-        print("Using Python fallback...")
-
-        data = make_random_request(agent_options)
-
-        print("\nFallback request generated by Python:")
-        print(json.dumps(data, indent=2))
-
-        return data
+    return data
 
 
 def ask_human(req, approval_id):
@@ -273,7 +347,7 @@ def main():
         RuleBasedPlanner(),
         TeamAAuthzClient(api),
         CredentialCheckedTools(
-            build_real_registry(),
+            build_catalog_demo_registry(),
             api,
             agent_id,
         ),
