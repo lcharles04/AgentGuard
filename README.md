@@ -1,6 +1,7 @@
 Team B – Tools and Technologies
 
 The Team B implementation of AgentGuard was developed using the following tools and technologies:
+
 Backend
 - Python: Backend programming language.
 - FastAPI: Framework used to build the backend API.
@@ -23,8 +24,8 @@ AI Integration
 Multi-Factor Authentication
 - Google Authenticator: Used to generate verification codes for administrator MFA.
 
-  Additional Development Tools
+Additional Development Tools
 - Python standard libraries: urllib, json, and datetime were used for HTTP requests, JSON processing, and date/time operations.
 
-Acknowledgments
-These external tools and technologies supported the development and testing of Team B's AgentGuard implementation. The application logic, authorization policies, runtime functionality, and project-specific code were developed by the team.
+Acknowledgments:
+These external tools and technologies supported the development and testing of Team B's AgentGuard implementation.
