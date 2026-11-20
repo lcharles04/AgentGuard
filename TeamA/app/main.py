@@ -33,6 +33,20 @@ app.add_middleware(
     allow_headers=["Content-Type", "X-Admin-Secret"],
 )
 
+# Upgrade older local databases BEFORE any query touches these columns.
+# (Previously this ran after the seed functions, so an older agentguard.db
+# crashed on startup with "no such column: agents.runtime_secret_hash".)
+def ensure_column(table, column, ddl):
+    with engine.begin() as conn:
+        cols = [row[1] for row in conn.exec_driver_sql(f"PRAGMA table_info({table})")]
+        if cols and column not in cols:
+            conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+
+ensure_column("credentials", "used", "INTEGER DEFAULT 0")
+ensure_column("approvals", "decided_by", "TEXT")
+ensure_column("agents", "runtime_secret_hash", "TEXT")
+
+
 # 2. Database initialization functions
 def initialize_default_roles():
     default_roles = {
@@ -149,15 +163,6 @@ def initialize_default_agents_and_permissions():
 initialize_default_agents_and_permissions()
 
 
-def ensure_column(table, column, ddl):
-    with engine.begin() as conn:
-        cols = [row[1] for row in conn.exec_driver_sql(f"PRAGMA table_info({table})")]
-        if cols and column not in cols:
-            conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
-
-ensure_column("credentials", "used", "INTEGER DEFAULT 0")
-ensure_column("approvals", "decided_by", "TEXT")
-ensure_column("agents", "runtime_secret_hash", "TEXT")
 
 # 3. Include routers
 app.include_router(agents_router)
