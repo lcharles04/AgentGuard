@@ -37,6 +37,11 @@ for directory in (RUNTIME_DIR, AUDIT_DIR):
 from gemini_agent import generate_gemini_request
 from team_a_client import TeamAApi, TeamAError, DEFAULT_APPROVER_ID
 import audit_log
+import db as audit_db
+
+# Make sure audit_records has every column (including policy_engine)
+# before anything writes to it.
+audit_db.initialize_database()
 
 
 # =========================================================
@@ -177,10 +182,23 @@ def initialize_runtime_database():
                 status TEXT NOT NULL,
                 requested_at TEXT NOT NULL,
                 approver_id TEXT,
-                decided_at TEXT
+                decided_at TEXT,
+                policy_engine TEXT,
+                guardrails TEXT
             )
             """
         )
+
+        existing = {
+            row[1]
+            for row in connection.execute("PRAGMA table_info(runtime_requests)")
+        }
+
+        for column in ("policy_engine", "guardrails"):
+            if column not in existing:
+                connection.execute(
+                    f"ALTER TABLE runtime_requests ADD COLUMN {column} TEXT"
+                )
 
         connection.commit()
 
@@ -202,6 +220,8 @@ def save_runtime_request(
     decision,
     reason,
     status,
+    policy_engine="N/A",
+    guardrails="",
 ):
     connection = sqlite3.connect(DB_FILE)
 
@@ -219,9 +239,11 @@ def save_runtime_request(
                 decision,
                 reason,
                 status,
-                requested_at
+                requested_at,
+                policy_engine,
+                guardrails
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 request_id,
@@ -235,6 +257,8 @@ def save_runtime_request(
                 reason,
                 status,
                 datetime.now().isoformat(),
+                policy_engine,
+                guardrails,
             ),
         )
 
@@ -326,7 +350,8 @@ def record_human_approval_decision(approval_id, decision):
     try:
         row = connection.execute(
             """
-            SELECT request_id, agent_id, resource, action, risk, reason
+            SELECT request_id, agent_id, resource, action, risk, reason,
+                   policy_engine
             FROM runtime_requests
             WHERE approval_id = ?
             """,
@@ -357,6 +382,7 @@ def record_human_approval_decision(approval_id, decision):
                 else "blocked: human denied approval"
             ),
             authorization_timestamp=datetime.now().isoformat(),
+            policy_engine="human",
         )
 
     finally:
@@ -375,6 +401,7 @@ def record_runtime_decision(
     decision,
     reason,
     approval_id,
+    policy_engine="N/A",
 ):
     result_text = {
         "ALLOW": "authorized, not yet executed",
@@ -394,6 +421,7 @@ def record_runtime_decision(
         decision=decision,
         reason=reason,
         authorization_timestamp=datetime.now().isoformat(),
+        policy_engine=policy_engine,
     )
 
 
@@ -520,7 +548,8 @@ def get_audit_records(_: bool = Depends(require_session)):
                 result,
                 timestamp,
                 authorization_timestamp,
-                execution_timestamp
+                execution_timestamp,
+                policy_engine
             FROM audit_records
             ORDER BY id DESC
             """
@@ -578,6 +607,13 @@ def runtime_generate(
         reason = result.get("reason", "")
         risk = result.get("risk_level", "UNKNOWN")
         approval_id = result.get("approval_id")
+        policy_engine = result.get("policy_engine") or "python-check"
+        guardrails = result.get("guardrails") or []
+
+        if not isinstance(guardrails, list):
+            guardrails = []
+
+        guardrails = [str(note)[:200] for note in guardrails[:5]]
 
         if decision not in ("ALLOW", "DENY", "REQUIRE_APPROVAL"):
             decision = "DENY"
@@ -605,6 +641,8 @@ def runtime_generate(
             decision=decision,
             reason=reason,
             status=status,
+            policy_engine=policy_engine,
+            guardrails="; ".join(guardrails),
         )
 
         # Write the same request ID into the official audit database.
@@ -617,6 +655,7 @@ def runtime_generate(
             decision=decision,
             reason=reason,
             approval_id=approval_id,
+            policy_engine=policy_engine,
         )
 
         return {
@@ -632,6 +671,10 @@ def runtime_generate(
             "risk": risk,
             "reason": reason,
             "status": status,
+            "policy_engine": policy_engine,
+            "ai_decision": result.get("ai_decision"),
+            "ai_risk_level": result.get("ai_risk_level"),
+            "guardrails": guardrails,
         }
 
     except TeamAError as error:
@@ -673,7 +716,8 @@ def runtime_pending_approvals(
 
                 cursor = connection.execute(
                     """
-                    SELECT request_id
+                    SELECT request_id, agent_name, reason, policy_engine,
+                           guardrails
                     FROM runtime_requests
                     WHERE approval_id = ?
                     """,
@@ -685,6 +729,12 @@ def runtime_pending_approvals(
                 item["request_id"] = (
                     row["request_id"] if row else None
                 )
+
+                if row:
+                    item["agent_name"] = row["agent_name"]
+                    item["reason"] = row["reason"]
+                    item["policy_engine"] = row["policy_engine"]
+                    item["guardrails"] = row["guardrails"]
 
         finally:
             connection.close()
@@ -841,10 +891,51 @@ def runtime_approval_history(
                 status,
                 requested_at,
                 approver_id,
-                decided_at
+                decided_at,
+                policy_engine
             FROM runtime_requests
             WHERE decision = 'REQUIRE_APPROVAL'
             ORDER BY requested_at DESC
+            """
+        )
+
+        return [dict(row) for row in cursor.fetchall()]
+
+    finally:
+        connection.close()
+
+
+# =========================================================
+# RUNTIME: RECENT AI POLICY DECISIONS
+# =========================================================
+
+@app.get("/runtime/requests")
+def runtime_recent_requests(
+    _: bool = Depends(require_session),
+):
+    connection = sqlite3.connect(DB_FILE)
+    connection.row_factory = sqlite3.Row
+
+    try:
+        cursor = connection.execute(
+            """
+            SELECT
+                request_id,
+                approval_id,
+                agent_id,
+                agent_name,
+                resource,
+                action,
+                risk,
+                decision,
+                reason,
+                status,
+                requested_at,
+                policy_engine,
+                guardrails
+            FROM runtime_requests
+            ORDER BY requested_at DESC
+            LIMIT 20
             """
         )
 

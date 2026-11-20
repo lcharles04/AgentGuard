@@ -47,7 +47,8 @@ def initialize_database():
             result TEXT,
             timestamp TEXT,
             authorization_timestamp TEXT,
-            execution_timestamp TEXT
+            execution_timestamp TEXT,
+            policy_engine TEXT
         )
     """)
 
@@ -61,7 +62,8 @@ def initialize_database():
         "risk": "TEXT",
         "approval": "TEXT",
         "authorization_timestamp": "TEXT",
-        "execution_timestamp": "TEXT"
+        "execution_timestamp": "TEXT",
+        "policy_engine": "TEXT"
     }
 
     for column, data_type in new_columns.items():

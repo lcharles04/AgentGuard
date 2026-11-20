@@ -22,7 +22,8 @@ def log_action(
     approval="N/A",
     result="",
     authorization_timestamp="N/A",
-    execution_timestamp="N/A"
+    execution_timestamp="N/A",
+    policy_engine="N/A"
 ):
     timestamp = datetime.now().isoformat()
 
@@ -39,7 +40,8 @@ def log_action(
         "result": result,
         "timestamp": timestamp,
         "authorization_timestamp": authorization_timestamp,
-        "execution_timestamp": execution_timestamp
+        "execution_timestamp": execution_timestamp,
+        "policy_engine": policy_engine
     }
 
     # Save to SQLite database
@@ -61,9 +63,10 @@ def log_action(
             result,
             timestamp,
             authorization_timestamp,
-            execution_timestamp
+            execution_timestamp,
+            policy_engine
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         request_id,
         agent_id,
@@ -77,7 +80,8 @@ def log_action(
         result,
         timestamp,
         authorization_timestamp,
-        execution_timestamp
+        execution_timestamp,
+        policy_engine
     ))
 
     connection.commit()

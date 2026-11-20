@@ -9,6 +9,10 @@ from pathlib import Path
 
 import pytest
 
+# These lifecycle tests check credentials and approvals, not the model.
+# Pin the deterministic rules so they never call Gemini.
+os.environ["AGENTGUARD_POLICY_ENGINE"] = "rules"
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))  # repo root
 
 from fastapi.testclient import TestClient  # noqa: E402

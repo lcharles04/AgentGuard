@@ -31,6 +31,9 @@ import pytest
 # Team A's administrator endpoints and the runtime's approval handler both read this variable.
 # A throw-away value for this run only (never the real one from a developer's .env).
 os.environ["AGENTGUARD_ADMIN_SECRET"] = secrets.token_urlsafe(24)
+# Team A's AI policy engine is exercised in TeamA/app/tests/test_policy_engine.py with a fake
+# model. This suite pins the deterministic rules so results never depend on a live model.
+os.environ["AGENTGUARD_POLICY_ENGINE"] = "rules"
 
 HERE = Path(__file__).resolve().parent
 RUNTIME_DIR = HERE.parents[0]      # TeamB/runtime

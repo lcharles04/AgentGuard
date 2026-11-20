@@ -27,6 +27,11 @@ class AuthorizationResponse(BaseModel):
     credential_id: Optional[str] = None
     expires_at: Optional[str] = None
     approval_id: Optional[str] = None
+    # AI policy engine metadata (None when the request was stopped by a Python check)
+    policy_engine: Optional[str] = None
+    ai_decision: Optional[str] = None
+    ai_risk_level: Optional[str] = None
+    guardrails: list[str] = Field(default_factory=list)
 
 
 @router.post("", response_model=AuthorizationResponse)

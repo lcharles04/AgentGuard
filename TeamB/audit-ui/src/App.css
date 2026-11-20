@@ -5170,3 +5170,122 @@ table thead th {
 .metrics .metric-card span {
   font-size: 16px !important;
 }
+
+/* =====================================
+   RUNTIME - AI POLICY ENGINE RESULT
+   ===================================== */
+
+.policy-result-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.policy-result-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 15px 16px;
+  background: rgba(10, 22, 40, 0.55);
+  border: 1px solid #2E4A6C;
+  border-radius: 11px;
+}
+
+.policy-result-item > span,
+.policy-explanation > span,
+.policy-guardrail > span {
+  color: #8FB3D9;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+}
+
+.policy-result-item .risk,
+.policy-result-item .decision {
+  display: inline-block;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+}
+
+.policy-engine-tag {
+  color: #FFFFFF;
+  font-size: 15px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.policy-explanation,
+.policy-guardrail {
+  padding: 15px 17px;
+  border-radius: 11px;
+  background: rgba(10, 22, 40, 0.55);
+  border: 1px solid #2E4A6C;
+}
+
+.policy-explanation p,
+.policy-guardrail p {
+  margin: 8px 0 0;
+  color: #E2ECF8;
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.policy-guardrail {
+  margin-top: 14px;
+  border-color: #FFD45C;
+  background: rgba(130, 94, 20, 0.18);
+}
+
+.policy-guardrail > span {
+  color: #FFE69A;
+}
+
+.policy-recent-table {
+  min-width: 0;
+}
+
+.policy-recent-table th,
+.policy-recent-table td {
+  white-space: nowrap;
+}
+
+.policy-recent-table td {
+  font-size: 15px !important;
+  padding: 13px 13px !important;
+  line-height: 1.35 !important;
+  vertical-align: middle;
+}
+
+.policy-recent-table td.policy-reason-cell {
+  width: 100%;
+  min-width: 220px;
+  white-space: normal;
+}
+
+.policy-recent-table .risk,
+.policy-recent-table .decision {
+  font-size: 12px !important;
+}
+
+.policy-reason-cell span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: #CFE0F3;
+  font-size: 13px;
+}
+
+.policy-engine-cell {
+  color: #B8CBE1;
+}
+
+@media (max-width: 900px) {
+  .policy-result-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

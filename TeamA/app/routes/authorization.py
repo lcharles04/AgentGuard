@@ -22,6 +22,7 @@ from TeamA.app.models.database_models import (
 )
 from TeamA.app.runtime_auth import verify_agent_runtime_secret
 from TeamA.app.routes.approvals import create_pending_approval
+from TeamA.app.policy_engine import PolicyRequest, evaluate_request
 
 router = APIRouter(prefix="/authorize", tags=["Authorization"])
 
@@ -205,33 +206,88 @@ def authorize(
             risk_level=risk_level.value,
         )
 
-    # 7. High-risk actions require human approval
-    if risk_level == RiskLevel.HIGH:
+    # 7. AI policy engine decides ALLOW / DENY / REQUIRE_APPROVAL and risk.
+    #    It only runs for requests that passed every Python check above, and
+    #    its answer is validated and guardrailed in Python (policy_engine.py).
+    roles = tuple(
+        a.role_name for a in db.query(AgentRoleDB).filter(
+            AgentRoleDB.agent_id == request.agent_id
+        ).all()
+    )
+
+    policy = evaluate_request(PolicyRequest(
+        agent_id=request.agent_id,
+        agent_name=agent.name,
+        resource=request.resource,
+        resource_type=resource.resource_type,
+        action=request.action,
+        permission_source="direct" if has_direct_permission else "delegated",
+        delegated_by=delegated_by_human,
+        roles=roles,
+        recent_credentials_5min=recent_credentials,
+        verified_unusual_activity=trusted_context["verified_unusual_activity"],
+    ))
+
+    # Permission basis is written by Python, not the AI.
+    basis = (
+        "direct permission"
+        if has_direct_permission
+        else f"delegated by human '{delegated_by_human}'"
+    )
+    reason_msg = (
+        policy.explanation
+        if policy.engine == "rules"
+        else f"{policy.explanation} (Permission basis: {basis}.)"
+    )
+
+    policy_fields = {
+        "policy_engine": policy.engine,
+        "ai_decision": policy.ai_decision,
+        "ai_risk_level": policy.ai_risk_level,
+        "guardrails": policy.guardrails,
+    }
+
+    if policy.decision == "DENY":
+        return AuthorizationResponse(
+            decision="DENY",
+            agent_id=request.agent_id,
+            permission=permission_value,
+            reason=reason_msg,
+            risk_level=policy.risk_level,
+            **policy_fields,
+        )
+
+    if policy.decision == "REQUIRE_APPROVAL":
         approval_id = create_pending_approval(
             request.agent_id,
             request.resource,
             request.action,
-            risk_level.value
+            policy.risk_level,
         )
 
         return AuthorizationResponse(
             decision="REQUIRE_APPROVAL",
             agent_id=request.agent_id,
             permission=permission_value,
-            reason="Agent has authorization, but this action is high-risk and requires human approval.",
-            risk_level=risk_level.value,
+            reason=reason_msg,
+            risk_level=policy.risk_level,
             approval_id=approval_id,
+            **policy_fields,
         )
 
-    # 8. Low/medium-risk authorized actions receive temporary credentials
-    reason_msg = (
-        "Agent possesses explicit direct permission."
-        if has_direct_permission
-        else f"Agent possesses valid delegated human permission from '{delegated_by_human}'."
-    )
+    if policy.decision != "ALLOW":  # defensive: unknown value never allows
+        return AuthorizationResponse(
+            decision="DENY",
+            agent_id=request.agent_id,
+            permission=permission_value,
+            reason="Access denied: policy engine returned an unknown decision.",
+            risk_level="HIGH",
+            **policy_fields,
+        )
 
+    # 8. Allowed actions receive a short-lived, single-use credential
     credential_id = f"cred-{uuid.uuid4().hex[:8]}"
-    issued_at = datetime.utcnow()
+    issued_at = datetime.now(timezone.utc).replace(tzinfo=None)
     expires = issued_at + timedelta(minutes=15)
 
     db_credential = CredentialDB(
@@ -252,7 +308,8 @@ def authorize(
         agent_id=request.agent_id,
         permission=permission_value,
         reason=reason_msg,
-        risk_level=risk_level.value,
+        risk_level=policy.risk_level,
         credential_id=credential_id,
         expires_at=expires.isoformat(),
+        **policy_fields,
     )

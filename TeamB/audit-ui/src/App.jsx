@@ -49,6 +49,34 @@ const AGENTS = [
   },
 ];
 
+const ENGINE_LABELS = {
+  ai: "AI policy engine",
+  "ai-unavailable": "AI unavailable (failed closed)",
+  rules: "Deterministic rules",
+  "python-check": "Python check (AI not consulted)",
+  human: "Human reviewer",
+};
+
+const ENGINE_SHORT_LABELS = {
+  ai: "AI engine",
+  "ai-unavailable": "AI failed (denied)",
+  rules: "Rules",
+  "python-check": "Python check",
+  human: "Human",
+};
+
+function engineShortLabel(engine) {
+  return ENGINE_SHORT_LABELS[engine] || engine || "N/A";
+}
+
+function engineLabel(engine) {
+  return ENGINE_LABELS[engine] || engine || "N/A";
+}
+
+function badgeClass(value) {
+  return String(value || "unknown").toLowerCase();
+}
+
 function ShieldIcon({ className = "" }) {
   return (
     <svg
@@ -259,6 +287,8 @@ function App() {
   const [pendingApprovals, setPendingApprovals] = useState([]);
   const [approvalHistory, setApprovalHistory] = useState([]);
   const [approvingId, setApprovingId] = useState("");
+  const [lastDecision, setLastDecision] = useState(null);
+  const [recentRequests, setRecentRequests] = useState([]);
 
   const currentAgent = AGENTS.find(
     (agent) => agent.id === selectedAgent
@@ -307,10 +337,13 @@ function App() {
   // Load real pending approvals and approval history
   async function loadRuntimeData() {
     try {
-      const [pendingData, historyData] = await Promise.all([
+      const [pendingData, historyData, recentData] = await Promise.all([
         runtimeFetch("/runtime/approvals/pending"),
         runtimeFetch("/runtime/approvals/history"),
+        runtimeFetch("/runtime/requests"),
       ]);
+
+      setRecentRequests(Array.isArray(recentData) ? recentData : []);
 
       setPendingApprovals(
         Array.isArray(pendingData)
@@ -344,14 +377,17 @@ function App() {
     setRuntimeMessage("");
 
     try {
-      await runtimeFetch("/runtime/generate", {
+      const data = await runtimeFetch("/runtime/generate", {
         method: "POST",
         body: JSON.stringify({
           agent_name: runtimeSelectedAgent,
         }),
       });
 
-      setRuntimeMessage("Request generated successfully.");
+      setLastDecision(data);
+      setRuntimeMessage(
+        `Request ${data.request_id} evaluated: ${data.decision}.`
+      );
 
       // Refresh pending approvals, history, and Audit Dashboard
       await loadRuntimeData();
@@ -634,14 +670,19 @@ function App() {
       "risk",
       "decision",
       "reason",
+      "policy_engine",
       "approval",
       "result",
       "authorization_timestamp",
       "execution_timestamp",
     ];
 
-    const escapeCSV = (value) =>
-      `"${String(value ?? "").replaceAll('"', '""')}"`;
+    // Neutralize spreadsheet formulas (AI explanations end up in this file).
+    const escapeCSV = (value) => {
+      let text = String(value ?? "");
+      if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+      return `"${text.replaceAll('"', '""')}"`;
+    };
 
     const csv = [
       columns.join(","),
@@ -825,18 +866,6 @@ function App() {
 
         <button
           type="button"
-          className={`nav-item ${activePage === "runtime" ? "active" : ""}`}
-          onClick={() => {
-            setActivePage("runtime");
-            setRoleMessage("");
-          }}
-        >
-          <span className="nav-icon">⌘</span>
-          Runtime
-        </button>
-
-        <button
-          type="button"
           className={`nav-item ${activePage === "audit" ? "active" : ""}`}
           onClick={() => {
             setActivePage("audit");
@@ -845,6 +874,18 @@ function App() {
         >
           <span className="nav-icon">◈</span>
           Audit Dashboard
+        </button>
+
+        <button
+          type="button"
+          className={`nav-item ${activePage === "runtime" ? "active" : ""}`}
+          onClick={() => {
+            setActivePage("runtime");
+            setRoleMessage("");
+          }}
+        >
+          <span className="nav-icon">⌘</span>
+          Runtime
         </button>
 
         <div className="sidebar-bottom">
@@ -1264,7 +1305,9 @@ function App() {
                 <h1>Runtime</h1>
 
                 <p className="subtitle">
-                  Generate agent requests and manage authorization approvals.
+                  Gemini generates agent requests. The AI policy engine
+                  decides and Python enforces identity, permissions and
+                  approvals.
                 </p>
               </div>
             </section>
@@ -1330,6 +1373,166 @@ function App() {
                     )?.description}
                   </p>
                 </div>
+              </div>
+            </section>
+
+            {/* LATEST AI POLICY DECISION */}
+            {lastDecision && (
+              <section className="runtime-history-panel policy-result-panel">
+                <div className="runtime-section-heading">
+                  <div>
+                    <span className="runtime-section-kicker">
+                      AI POLICY ENGINE
+                    </span>
+
+                    <h2>Latest Decision</h2>
+
+                    <p>
+                      {lastDecision.agent_name} requested{" "}
+                      <strong>
+                        {lastDecision.resource}:{lastDecision.action}
+                      </strong>
+                    </p>
+                  </div>
+
+                  <span className="record-count">
+                    {lastDecision.request_id}
+                  </span>
+                </div>
+
+                <div className="policy-result-grid">
+                  <div className="policy-result-item">
+                    <span>Decision</span>
+                    <strong
+                      className={`decision ${badgeClass(lastDecision.decision)}`}
+                    >
+                      {lastDecision.decision}
+                    </strong>
+                  </div>
+
+                  <div className="policy-result-item">
+                    <span>Risk</span>
+                    <strong className={`risk ${badgeClass(lastDecision.risk)}`}>
+                      {lastDecision.risk}
+                    </strong>
+                  </div>
+
+                  <div className="policy-result-item">
+                    <span>Decided by</span>
+                    <strong className="policy-engine-tag">
+                      {engineLabel(lastDecision.policy_engine)}
+                    </strong>
+                  </div>
+
+                  <div className="policy-result-item">
+                    <span>Status</span>
+                    <strong className="policy-engine-tag">
+                      {lastDecision.status}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="policy-explanation">
+                  <span>Explanation</span>
+                  <p>{lastDecision.reason || "No explanation returned."}</p>
+                </div>
+
+                {lastDecision.ai_decision &&
+                  (lastDecision.ai_decision !== lastDecision.decision ||
+                    lastDecision.ai_risk_level !== lastDecision.risk) && (
+                    <div className="policy-guardrail">
+                      <span>Python guardrail applied</span>
+                      <p>
+                        AI proposed {lastDecision.ai_decision} /{" "}
+                        {lastDecision.ai_risk_level}. Enforced{" "}
+                        {lastDecision.decision} / {lastDecision.risk}.
+                      </p>
+                      {(lastDecision.guardrails || []).map((note) => (
+                        <p key={note}>• {note}</p>
+                      ))}
+                    </div>
+                  )}
+              </section>
+            )}
+
+            {/* RECENT DECISIONS */}
+            <section className="runtime-history-panel">
+              <div className="runtime-section-heading">
+                <div>
+                  <span className="runtime-section-kicker">
+                    POLICY DECISIONS
+                  </span>
+
+                  <h2>Recent Requests</h2>
+
+                  <p>
+                    The last 20 generated requests and how each was decided.
+                  </p>
+                </div>
+
+                <span className="record-count">
+                  {recentRequests.length} requests
+                </span>
+              </div>
+
+              <div className="runtime-history-table-wrapper">
+                <table className="runtime-history-table policy-recent-table">
+                  <thead>
+                    <tr>
+                      <th>Request ID</th>
+                      <th>Agent</th>
+                      <th>Action / Resource</th>
+                      <th>Risk</th>
+                      <th>Decision</th>
+                      <th>Decided By</th>
+                      <th>Explanation</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {recentRequests.length === 0 ? (
+                      <tr>
+                        <td colSpan="7" className="empty-state">
+                          No requests generated yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      recentRequests.map((item) => (
+                        <tr key={item.request_id}>
+                          <td className="request-id">{item.request_id}</td>
+                          <td>{item.agent_name || item.agent_id}</td>
+                          <td>
+                            {item.resource}:{item.action}
+                          </td>
+                          <td>
+                            <span className={`risk ${badgeClass(item.risk)}`}>
+                              {item.risk || "N/A"}
+                            </span>
+                          </td>
+                          <td>
+                            <span
+                              className={`decision ${badgeClass(item.decision)}`}
+                            >
+                              {item.decision}
+                            </span>
+                          </td>
+                          <td
+                            className="policy-engine-cell"
+                            title={engineLabel(item.policy_engine)}
+                          >
+                            {engineShortLabel(item.policy_engine)}
+                          </td>
+                          <td
+                            className="policy-reason-cell"
+                            title={item.reason || ""}
+                          >
+                            <span>{item.reason || "N/A"}</span>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
               </div>
             </section>
 
@@ -1419,6 +1622,11 @@ function App() {
                           <p>
                             <strong>Reason:</strong>{" "}
                             {item.reason || item.context || "Human review required."}
+                          </p>
+
+                          <p>
+                            <strong>Decided by:</strong>{" "}
+                            {engineLabel(item.policy_engine)}
                           </p>
                         </div>
 
@@ -1812,6 +2020,7 @@ function App() {
                     ["Risk Level", "risk"],
                     ["Authorization Decision", "decision"],
                     ["Reason", "reason"],
+                    ["Decided By", "policy_engine"],
                     ["Approval", "approval"],
                     ["Execution Result", "result"],
                     ["Timestamp", "timestamp"],
@@ -1820,7 +2029,11 @@ function App() {
                   ].map(([label, key]) => (
                     <div className="detail-row" key={key}>
                       <span>{label}</span>
-                      <strong>{selectedRecord[key] || "N/A"}</strong>
+                      <strong>
+                        {key === "policy_engine"
+                          ? engineLabel(selectedRecord[key])
+                          : selectedRecord[key] || "N/A"}
+                      </strong>
                     </div>
                   ))}
                 </section>
