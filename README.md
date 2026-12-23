@@ -1,3 +1,37 @@
+# AgentGuard: Identity and Least Privilege for Autonomous AI Agents
+
+Cybersecurity capstone, Florida International University, Fall 2026.
+
+AgentGuard controls what AI agents are allowed to do. Each request is checked against the agent's identity and permissions, high-risk actions wait for human approval, and decisions are recorded in an audit trail.
+
+## Team
+
+- **Team A** (identity, permissions, policy engine, approvals): Camila Iglesias, Cadillia Bailey, AlexTAG12
+- **Team B** (runtime, audit trail, dashboard, security testing): Camila Velasco, James Hoyle, Larsen Charles
+
+This repository is published with the team's permission.
+
+## Larsen Charles: runtime and AI policy engine
+
+AgentGuard was built by a team. This section covers my part. The commit history shows who wrote what.
+
+**Agent runtime (`TeamB/runtime`)**
+- Wrote the first version of the runtime: plan a tool call, request authorization, run it only if allowed, log the result.
+- Anything without an explicit ALLOW does not run.
+- Connected the runtime to Team A's authorization API and to the team's audit trail. Teammates later extended these files.
+
+**AI policy engine (`ai-policy-engine` branch, not merged into `main`)**
+- Gemini proposes ALLOW, DENY or REQUIRE_APPROVAL with a risk level and a reason.
+- Python validates the answer and can only make it stricter. High-risk actions always need a human.
+- If the model fails or returns invalid output, the request is denied.
+- The model is never asked about requests that fail identity or permission checks.
+- Includes 30 tests. The combined Team A and adversarial suites on this branch: 575 passed, 60 expected failures that track known gaps.
+- Start with `AI_POLICY_ENGINE.md` on that branch.
+
+My work was built with AI assistance (Claude).
+
+---
+
 Team B – Tools and Technologies
 
 The Team B implementation of AgentGuard was developed using the following tools and technologies:
